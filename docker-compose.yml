@@ -1,0 +1,33 @@
+﻿services:
+  db:
+    image: postgres:17
+    container_name: apex_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: apex_vote
+      POSTGRES_USER: apex
+      POSTGRES_PASSWORD: ApexDev_2026_Local!
+    ports:
+      - "5432:5432"
+    volumes:
+      - apex_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U apex -d apex_vote"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    container_name: apex_backend
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  apex_data:
