@@ -1,16 +1,49 @@
-﻿from fastapi import FastAPI
+﻿
+from fastapi import FastAPI
 
 from app.routers.auth import router as auth_router
+from app.routers.students import router as students_router
+from app.routers import committees, elections
 
+from pathlib import Path
+from fastapi.staticfiles import StaticFiles
+from app.routers import candidates
+from app.routers import vote
+import asyncio
+from contextlib import asynccontextmanager
+
+from app.routers import results
+from app.services.election import auto_close_loop
+from app.routers import admin, audit, students_import
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    task = asyncio.create_task(auto_close_loop())
+    yield
+    task.cancel()
+
+Path("/app/uploads").mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(
     title="APEX VOTE API",
     description="Plateforme électorale numérique de l'IAI-Cameroun",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 app.include_router(auth_router)
+app.include_router(students_router)
 
+app.include_router(committees.router)
+app.include_router(elections.router)
+app.include_router(candidates.router)
+app.include_router(admin.router)
+app.include_router(audit.router)
+app.include_router(students_import.router)
+app.mount("/uploads", StaticFiles(directory="/app/uploads"), name="uploads")
+app.include_router(vote.router)
+app.include_router(results.router)
 
 @app.get("/")
 async def root():

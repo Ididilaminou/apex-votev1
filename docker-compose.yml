@@ -28,6 +28,9 @@
     depends_on:
       db:
         condition: service_healthy
+    volumes:
+        - apex_uploads:/app/uploads
 
 volumes:
   apex_data:
+  apex_uploads:
