@@ -1,18 +1,25 @@
 ﻿from fastapi import FastAPI
 
+from app.routers.auth import router as auth_router
+
+
 app = FastAPI(
     title="APEX VOTE API",
-    description="Plateforme Ã©lectorale numÃ©rique de l'IAI-Cameroun",
-    version="1.0.0"
+    description="Plateforme électorale numérique de l'IAI-Cameroun",
+    version="1.0.0",
 )
 
+app.include_router(auth_router)
+
+
 @app.get("/")
-def root():
+async def root():
     return {
-        "message": "APEX VOTE API opÃ©rationnelle",
-        "version": "1.0.0"
+        "message": "APEX VOTE API opérationnelle",
+        "version": "1.0.0",
     }
 
+
 @app.get("/health")
-def health():
+async def health():
     return {"status": "ok"}

@@ -6,6 +6,7 @@ from app.models.candidate import Candidate
 from app.models.participation import Participation
 from app.models.ballot import Ballot
 from app.models.audit_log import AuditLog
+from app.models.ballot_selection import BallotSelection
 
 __all__ = ["Student", "Committee", "User", "Election", "Candidate",
-           "Participation", "Ballot", "AuditLog"]
+           "Participation", "Ballot", "AuditLog", "BallotSelection"]
