@@ -74,6 +74,7 @@ class OpenElection(BaseModel):
 class BallotView(BaseModel):
     election_id: UUID
     nom: str
+    mode_vote: str
     max_choix: int
     vote_blanc: bool
     choix: list[CandidateResponse]
@@ -127,7 +128,8 @@ async def get_ballot(
         .order_by(Candidate.numero, Candidate.libelle)
     )
     return BallotView(
-        election_id=election.id, nom=election.nom, max_choix=election.max_choix,
+        election_id=election.id, nom=election.nom, mode_vote=election.mode_vote,
+        max_choix=election.max_choix,
         vote_blanc=election.vote_blanc, choix=result.scalars().all(),
     )
 

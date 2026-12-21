@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.access import Actor, ensure_election_scope, staff_roles
+from app.access import Actor, ensure_election_closer, ensure_election_scope, staff_roles
 from app.core.database import get_db
 from app.models.candidate import Candidate
 from app.models.committee import Committee
@@ -159,9 +159,13 @@ async def open_election(
 
 @router.post("/{election_id}/close", response_model=ElectionResponse)
 async def close_election(
-    election_id: UUID, actor: Actor = Depends(admin_only), db: AsyncSession = Depends(get_db)
+    election_id: UUID,
+    actor: Actor = Depends(staff_roles("admin", "comite")),
+    db: AsyncSession = Depends(get_db),
 ):
     election = await _get_or_404(db, election_id)
+    ensure_election_scope(actor, election)
+    ensure_election_closer(actor)
     if election.statut != "ouverte":
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Seule une élection ouverte peut être clôturée"
@@ -182,5 +186,8 @@ async def delete_election(
         raise HTTPException(status.HTTP_409_CONFLICT, "Seul un brouillon peut être supprimé")
     await log_action(db, actor.id, "election.supprimee",
                      {"election_id": str(election.id), "nom": election.nom})
+    await db.execute(
+        Candidate.__table__.delete().where(Candidate.election_id == election.id)
+    )
     await db.delete(election)
     await db.commit()

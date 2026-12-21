@@ -16,6 +16,7 @@ type Choice = {
 type BallotData = {
   election_id: string;
   nom: string;
+  mode_vote: "presentiel" | "distance";
   max_choix: number;
   vote_blanc: boolean;
   choix: Choice[];
@@ -91,6 +92,14 @@ export default function Ballot() {
     <>
       <Link to="/">← Retour</Link>
       <h1>{ballot.nom}</h1>
+      <div className="vote-mode-notice">
+        <strong>{ballot.mode_vote === "presentiel" ? "Vote présentiel" : "Vote à distance"}</strong>
+        <span>
+          {ballot.mode_vote === "presentiel"
+            ? "Utilisez ce bulletin uniquement dans les conditions organisées par le bureau de vote."
+            : "Vous pouvez émettre votre choix depuis votre espace étudiant pendant la période d’ouverture."}
+        </span>
+      </div>
       <p className="muted">
         {ballot.max_choix === 1
           ? "Choisissez un seul choix, puis validez."
@@ -105,7 +114,7 @@ export default function Ballot() {
           return (
             <article key={c.id} className={isSel ? "poster selected" : "poster"}>
               <button className="poster-img" onClick={() => setDetail(c)} type="button" aria-label={`Détails de ${c.libelle}`}>
-                {img ? <img src={img} alt={`Affiche ${c.libelle}`} /> : <span>{c.libelle}</span>}
+                {img ? <img src={img.startsWith("/uploads") ? `http://${window.location.hostname}:8000${img}` : img} alt={`Affiche ${c.libelle}`} /> : <span>{c.libelle}</span>}
               </button>
               <h3>{c.libelle}</h3>
               <div className="row">
@@ -140,7 +149,7 @@ export default function Ballot() {
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <h2>{detail.libelle}</h2>
             {(detail.affiche_url ?? detail.photo_url) && (
-              <img className="modal-img" src={(detail.affiche_url ?? detail.photo_url)!} alt={detail.libelle} />
+              <img className="modal-img" src={((detail.affiche_url ?? detail.photo_url)!.startsWith("/uploads") ? `http://${window.location.hostname}:8000${detail.affiche_url ?? detail.photo_url}` : (detail.affiche_url ?? detail.photo_url)!)} alt={detail.libelle} />
             )}
             {detail.slogan && <p><strong>« {detail.slogan} »</strong></p>}
             {detail.candidat_nom && <p>Candidat à la présidence : {detail.candidat_nom}</p>}

@@ -35,15 +35,19 @@ export async function api<T>(
 ): Promise<T> {
   const session = loadSession();
   const headers: Record<string, string> = {};
-  if (options.body !== undefined) headers["Content-Type"] = "application/json";
-  if (session) headers["Authorization"] = `Bearer ${session.token}`;
+  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
+  if (options.body !== undefined && !isFormData) headers["Content-Type"] = "application/json";
+  if (session) headers["Authorization"] = "Bearer " + session.token;
 
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, {
+    const backendHost = window.location.hostname;
+    res = await fetch(`http://${backendHost}:8000${path}`, {
       method: options.method ?? "GET",
       headers,
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      body: options.body !== undefined
+        ? (isFormData ? (options.body as BodyInit) : JSON.stringify(options.body))
+        : undefined,
     });
   } catch {
     throw new ApiError(0, "Serveur injoignable. Vérifiez votre connexion.");

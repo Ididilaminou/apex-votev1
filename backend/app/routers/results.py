@@ -27,14 +27,31 @@ async def _election(db: AsyncSession, election_id: UUID) -> Election:
     return election
 
 
+@router.get("/{election_id}/report", response_model=ResultReport)
+async def election_report(
+    election_id: UUID, actor: Actor = Depends(any_staff), db: AsyncSession = Depends(get_db)
+):
+    election = await _election(db, election_id)
+    ensure_election_scope(actor, election)
+    if election.statut not in ("depouillee", "publiee"):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Les résultats ne sont disponibles qu'après dépouillement",
+        )
+    return await compute_report(db, election)
+
+
 @router.get("/{election_id}/participation", response_model=ParticipationReport)
 async def participation(
     election_id: UUID, actor: Actor = Depends(any_staff), db: AsyncSession = Depends(get_db)
 ):
     election = await _election(db, election_id)
     ensure_election_scope(actor, election)
-    if election.statut == "brouillon":
-        raise HTTPException(status.HTTP_409_CONFLICT, "Le scrutin n'a pas commencé")
+    if election.statut not in ("close", "depouillee", "publiee"):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Les statistiques de participation ne sont disponibles qu'après clôture du scrutin",
+        )
     return await participation_report(db, election)
 
 
