@@ -15,7 +15,7 @@ from contextlib import asynccontextmanager
 
 from app.routers import results
 from app.services.election import auto_close_loop
-from app.routers import admin, audit, presence, students_import
+from app.routers import account, admin, audit, presence, students_import
 
 
 @asynccontextmanager
@@ -49,6 +49,7 @@ app.include_router(committees.router)
 app.include_router(elections.router)
 app.include_router(candidates.router)
 app.include_router(admin.router)
+app.include_router(account.router)
 app.include_router(audit.router)
 app.include_router(students_import.router)
 app.mount("/uploads", StaticFiles(directory="/app/uploads"), name="uploads")

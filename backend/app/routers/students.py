@@ -160,6 +160,10 @@ async def update_student(
     if "email" in changes and changes["email"] is not None:
         changes["email"] = str(changes["email"]).lower()
 
+    password = changes.pop("password", None)
+    if password:
+        student.password_hash = hash_password(password)
+
     for field, value in changes.items():
         setattr(student, field, value)
 

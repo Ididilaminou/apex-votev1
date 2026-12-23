@@ -23,6 +23,7 @@ class StudentUpdate(BaseModel):
     email: EmailStr | None = None
     telephone: str | None = Field(default=None, max_length=30)
     actif: bool | None = None
+    password: str | None = Field(default=None, min_length=12, max_length=128)
 
 
 class StudentResponse(BaseModel):

@@ -35,6 +35,10 @@ class StaffCreate(BaseModel):
 
 class StaffUpdate(BaseModel):
     actif: bool | None = None
+    email: EmailStr | None = None
+    nom: str | None = Field(default=None, min_length=2, max_length=150)
+    role: Literal["admin", "comite", "auditeur"] | None = None
+    committee_id: UUID | None = None
     permission: Permission | None = None
     password: str | None = Field(default=None, min_length=10, max_length=128)
 
@@ -110,18 +114,61 @@ async def update_staff(
     if user.id == actor.id and data.actif is False:
         raise HTTPException(status.HTTP_409_CONFLICT, "Vous ne pouvez pas désactiver votre propre compte")
     changes = data.model_dump(exclude_unset=True)
-    if "permission" in changes and user.role != "comite":
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Permission réservée aux membres de comité")
+    if not changes:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Aucune modification fournie")
+    if "email" in changes and changes["email"] is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "L’adresse e-mail ne peut pas être vide")
+    if "nom" in changes and changes["nom"] is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Le nom ne peut pas être vide")
+    if "role" in changes and changes["role"] is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Le rôle ne peut pas être vide")
+    if user.id == actor.id and "role" in changes:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Vous ne pouvez pas modifier votre propre rôle")
+
+    next_role = changes.get("role", user.role)
+    next_committee_id = changes.get("committee_id", user.committee_id)
+    next_permission = changes.get("permission", user.permission)
+    if next_role == "comite":
+        if not next_committee_id or not next_permission:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "Un membre de comité doit avoir un comité et une permission",
+            )
+        if "committee_id" in changes or "role" in changes:
+            committee = await db.get(Committee, next_committee_id)
+            if not committee or not committee.actif:
+                raise HTTPException(status.HTTP_400_BAD_REQUEST, "Comité introuvable ou inactif")
+    elif changes.get("committee_id") or changes.get("permission"):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Comité et permission sont réservés aux membres de comité",
+        )
+
+    if "email" in changes:
+        changes["email"] = str(changes["email"]).strip().lower()
+    if "nom" in changes:
+        changes["nom"] = changes["nom"].strip()
+        if len(changes["nom"]) < 2:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Le nom doit contenir au moins 2 caractères")
     if changes.get("password"):
         user.password_hash = hash_password(changes.pop("password"))
         changes["password"] = "reinitialise"
-    for field in ("actif", "permission"):
+    if "role" in changes:
+        user.role = next_role
+        if next_role != "comite":
+            user.committee_id = None
+            user.permission = None
+    for field in ("actif", "email", "nom", "committee_id", "permission"):
         if field in changes:
             setattr(user, field, changes[field])
     await log_action(db, actor.id, "compte.modifie", {
         "user_id": str(user.id), "champs": sorted(changes.keys()),
     })
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status.HTTP_409_CONFLICT, "Cet email est déjà utilisé")
     await db.refresh(user)
     return user
 

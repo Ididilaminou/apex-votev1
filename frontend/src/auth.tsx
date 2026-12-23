@@ -16,6 +16,7 @@ import {
     session: Session | null;
     loginStudent: (matricule: string, password: string) => Promise<void>;
     loginStaff: (email: string, password: string) => Promise<void>;
+    updateIdentity: (nom: string, prenom: string | null) => void;
     logout: () => void;
   };
   
@@ -69,6 +70,12 @@ import {
       return {
         session,
         logout,
+        updateIdentity: (nom, prenom) => {
+          if (!session) return;
+          const updated = { ...session, nom, prenom };
+          saveSession(updated);
+          setSession(updated);
+        },
         loginStudent: async (matricule, password) =>
           finish(await api<TokenResponse>("/auth/login/student", { method: "POST", body: { matricule, password } })),
         loginStaff: async (email, password) =>

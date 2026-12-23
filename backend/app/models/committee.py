@@ -26,6 +26,10 @@ class Committee(Base):
         Text,
     )
 
+    logo_url: Mapped[str | None] = mapped_column(
+        String(500),
+    )
+
     actif: Mapped[bool] = mapped_column(
         Boolean,
         default=True,

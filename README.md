@@ -46,6 +46,8 @@ Le parcours normal est le suivant :
 
 Les contrôles de permission sont appliqués côté API ; masquer un bouton dans l’interface n’est pas considéré comme une mesure de sécurité suffisante.
 
+Chaque compte dispose aussi d’un espace **Mon compte** pour mettre à jour ses coordonnées et son mot de passe. Un changement de mot de passe exige la vérification du mot de passe actuel. L’administration peut modifier les coordonnées des étudiants et du personnel, réinitialiser leurs mots de passe et, pour le personnel, gérer le rôle, la commission et la responsabilité.
+
 ## Confidentialité et limites
 
 - Les scrutins en brouillon ou ouverts ne sont pas publiés aux étudiants comme résultats. Les rapports publics apparaissent après dépouillement et publication.
@@ -61,7 +63,8 @@ Les contrôles de permission sont appliqués côté API ; masquer un bouton dans
 ## Fonctionnalités
 
 - Authentification et espaces selon le profil.
-- Gestion administrative des étudiants, du personnel et des commissions.
+- Gestion administrative des étudiants, du personnel et des commissions, avec modification des profils et des accès.
+- Espace personnel de mise à jour des coordonnées et du mot de passe.
 - Import d’étudiants à partir du modèle fourni par l’API.
 - Périmètre de commission appliqué aux opérations autorisées.
 - Création et configuration de scrutins, choix, listes et candidatures.
@@ -193,9 +196,10 @@ La documentation interactive générée par FastAPI sur `/docs` est la référen
 | Domaine | Routes principales | Usage |
 | --- | --- | --- |
 | Authentification | `/auth/login`, `/auth/me` | Connexion et identité/permissions de la session. |
+| Mon compte | `/account/me` | Consultation et modification sécurisée du profil de l’utilisateur connecté. |
 | Commissions | `/committees` | Consultation dans le périmètre autorisé et gestion administrative des commissions. |
 | Scrutins | `/elections` | Création et gestion des scrutins selon le rôle et la commission. |
-| Étudiants | `/students`, `/students/import` | Gestion des étudiants et import. |
+| Étudiants | `/students`, `/students/import` | Gestion, modification et réinitialisation des comptes étudiants, et import. |
 | Vote | `/vote/elections`, `/vote/elections/{id}/ballot` | Scrutins ouverts, bulletin, enregistrement du vote et présence. |
 | Résultats | `/results/{id}/report`, `/results/{id}/tally`, `/results/{id}/publish` | Rapports, dépouillement et publication selon les droits. |
 | Audit | `/audit`, `/audit/verify` | Consultation et vérification des traces selon les droits. |

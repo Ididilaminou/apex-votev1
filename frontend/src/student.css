@@ -15,7 +15,7 @@
   --warn-soft: #fff1c9;
   --danger: #a3261f;
   --danger-soft: #fde8e6;
-  font-family: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  font-family: "Source Sans 3 Variable", "Source Sans 3", sans-serif;
   color: var(--text);
   background: var(--paper);
   min-height: 100vh;
@@ -45,10 +45,12 @@
 .vt-brand { display: inline-flex; align-items: center; gap: 0.3rem; font-size: 1.25rem; font-weight: 400; color: var(--ink-strong); text-decoration: none; letter-spacing: -0.01em; }
 .vt-brand b { font-weight: 800; }
 .vt-brand i { width: 0.55rem; height: 0.55rem; margin-left: 0.15rem; border-radius: 50%; background: var(--ink); display: inline-block; }
+.vt-iai-logo { width: 2.4rem; height: 2.4rem; padding: 2px; border-radius: 3px; background: #fff; object-fit: contain; }
 .vt-nav { display: flex; gap: 0.25rem; flex: 1; }
 .vt-nav-link { padding: 0.45rem 0.8rem; border-radius: 8px; color: var(--muted); text-decoration: none; font-weight: 560; transition: background 0.15s, color 0.15s; }
 .vt-nav-link:hover { background: var(--ink-soft); color: var(--ink-strong); }
 .vt-nav-link.is-active { background: var(--ink-soft); color: var(--ink-strong); font-weight: 720; }
+.vt-code-link { white-space: nowrap; }
 .vt-user { display: flex; align-items: center; gap: 0.9rem; font-size: 0.9rem; }
 .vt-main { max-width: 1040px; margin: 0 auto; padding: 1.75rem 1.25rem 7rem; }
 

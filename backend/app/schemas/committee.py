@@ -20,4 +20,5 @@ class CommitteeResponse(BaseModel):
     id: UUID
     nom: str
     description: str | None
+    logo_url: str | None
     actif: bool

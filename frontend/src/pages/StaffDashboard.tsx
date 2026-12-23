@@ -2,15 +2,17 @@ import { FormEvent, useEffect, useState } from "react";
 import { api, loadSession } from "../api";
 import { useAuth } from "../auth";
 import { assetUrl } from "../utils";
+import { AccountSettings } from "./Account";
 
 type Election = { id:string; nom:string; description:string|null; type:string; committee_id:string; ouverture:string; fermeture:string; classe_cible:string|null; max_choix:number; vote_blanc:boolean; mode_vote:"presentiel"|"distance"; statut:string };
-type Committee = { id:string; nom:string; description:string|null; actif:boolean };
+type Committee = { id:string; nom:string; description:string|null; logo_url:string|null; actif:boolean };
 type Student = { id:string; matricule:string; nom:string; prenom:string; classe:string|null; filiere:string|null; email:string|null; telephone:string|null; actif:boolean };
 type Staff = { id:string; email:string; nom:string; role:string; committee_id:string|null; permission:string|null; actif:boolean };
 type Candidate = { id:string; election_id:string; libelle:string; candidat_nom:string|null; slogan:string|null; programme:string|null; photo_url:string|null; affiche_url:string|null; numero:number|null };
 type Audit = { id:number; acteur_id:string|null; action:string; details:Record<string,unknown>|null; date:string; hash:string };
 type Participation = { eligibles:number; votants:number; restants:number; taux:number; par_classe:{classe:string;eligibles:number;ont_vote:number;restants:number}[] };
 type Result = { election_id:string; nom:string; statut:string; votants:number; bulletins:number; blancs:number; exprimes:number; resultats:{candidate_id:string;libelle:string;voix:number;pourcentage:number}[]; egalite_en_tete:boolean; integrite_ok:boolean; anomalies:string[] };
+type DashboardData = {etudiants_actifs:number;comites_actifs:number;elections_par_statut:Record<string,number>};
 
 async function authedFetch(path:string,init:RequestInit={}){
   const s=loadSession();
@@ -57,57 +59,109 @@ function committeeMission(name:string){
 }
 
 export default function StaffDashboard(){
-  const {session,logout}=useAuth(); const role=session?.role??"";
-  const [tab,setTab]=useState("aperçu"); const [notice,setNotice]=useState(""); const [error,setError]=useState("");
+  const {session,logout,updateIdentity}=useAuth(); const role=session?.role??"";
+  const [tab,setTab]=useState("aperçu"); const [notice,setNotice]=useState(""); const [error,setError]=useState(""); const [loading,setLoading]=useState(true);
   const [elections,setElections]=useState<Election[]>([]); const [committees,setCommittees]=useState<Committee[]>([]); const [students,setStudents]=useState<Student[]>([]); const [staff,setStaff]=useState<Staff[]>([]); const [audit,setAudit]=useState<Audit[]>([]);
-  const [dashboard,setDashboard]=useState<{etudiants_actifs:number;comites_actifs:number;elections_par_statut:Record<string,number>}|null>(null);
+  const [dashboard,setDashboard]=useState<DashboardData|null>(null);
   const ownCommittee=committees.find(committee=>committee.id===session?.committee_id)??null;
 
-  const load=async()=>{ setError(""); try {
+  const load=async()=>{ setError(""); setLoading(true); try {
     setElections(await api<Election[]>("/elections"));
     if(role==="admin"||role==="comite") setCommittees(await api<Committee[]>("/committees"));
-    if(role==="admin"){ setStudents(await api<Student[]>("/students?limit=100")); setStaff(await api<Staff[]>("/admin/users")); setDashboard(await api<any>("/admin/dashboard")); setAudit(await api<Audit[]>("/audit?limit=200")); }
+    if(role==="admin"){ setStudents(await api<Student[]>("/students?limit=100")); setStaff(await api<Staff[]>("/admin/users")); setDashboard(await api<DashboardData>("/admin/dashboard")); setAudit(await api<Audit[]>("/audit?limit=200")); }
     if(role==="auditeur") setAudit(await api<Audit[]>("/audit?limit=200"));
-  }catch(e){ setError(e instanceof Error?e.message:"Chargement impossible") }};
+  }catch(e){ setError(e instanceof Error?e.message:"Chargement impossible") }finally{setLoading(false)}};
   useEffect(()=>{void load()},[role]);
   const notify=(m:string)=>{setNotice(m);window.setTimeout(()=>setNotice(""),4000)};
 
   const tabs=role=== "admin"
-    ? [["aperçu","Tableau de bord"],["elections","Scrutins"],["etudiants","Étudiants"],["comites","Comités"],["personnel","Personnel"],["audit","Audit & traçabilité"]]
+    ? [["aperçu","Tableau de bord"],["elections","Scrutins"],["etudiants","Étudiants"],["comites","Comités"],["personnel","Personnel"],["audit","Audit & traçabilité"],["compte","Mon compte"]]
     : role=== "comite"
-      ? [["aperçu","Tableau de bord"],["mandat","Mon comité"],["elections","Mes scrutins"],["candidatures","Candidatures"]]
-      : [["aperçu","Tableau de bord"],["elections","Observation"],["audit","Journal d'audit"]];
+      ? [["aperçu","Tableau de bord"],["mandat","Mon comité"],["elections","Mes scrutins"],["candidatures","Candidatures"],["compte","Mon compte"]]
+      : [["aperçu","Tableau de bord"],["elections","Observation"],["audit","Journal d'audit"],["compte","Mon compte"]];
 
   return <div className="operations-shell">
     <aside className="operations-sidebar">
-      <div className="operations-brand"><span>APEX</span><b>VOTE</b><small>{role=== "admin"?"Administration":role=== "comite"?"Comité électoral":"Audit indépendant"}</small></div>
+      <div className="operations-brand"><img src="/iai-logo.png" alt="IAI-Cameroun"/><span>APEX</span><b>VOTE</b><small>{role=== "admin"?"Administration":role=== "comite"?"Commission électorale":"Audit indépendant"}</small></div>
       <div className="operations-profile"><div className="operations-avatar">{(session?.nom?.[0]??"A").toUpperCase()}</div><div><strong>{session?.prenom?`${session.prenom} ${session.nom}`:session?.nom}</strong><span>{role==="comite"?(ownCommittee?.nom??"Comité"):role}</span></div></div>
-      <nav>{tabs.map(([key,label])=><button key={key} className={tab===key?"active":""} onClick={()=>setTab(key)}>{label}</button>)}</nav>
+      <nav aria-label="Navigation du personnel">{tabs.map(([key,label])=><button key={key} className={tab===key?"active":""} aria-current={tab===key?"page":undefined} onClick={()=>setTab(key)}>{label}</button>)}</nav>
       <button className="operations-logout" onClick={logout}>Déconnexion</button>
     </aside>
     <main className="operations-main">
-      <header className="operations-header"><div><span className="operations-kicker">IAI-Cameroun · Système électoral</span><h1>{tabs.find(t=>t[0]===tab)?.[1]}</h1></div><button className="operations-refresh" onClick={load}>Actualiser</button></header>
+      <header className="operations-header"><div><span className="operations-kicker"><i /> IAI-Cameroun · Système électoral</span><h1>{tabs.find(t=>t[0]===tab)?.[1]}</h1></div><div className="operations-header-actions"><a className="operations-reference" href="/references/code-electoral-revise.pdf" target="_blank" rel="noreferrer">Code électoral <span aria-hidden="true">↗</span></a><button className="operations-refresh" onClick={load}>↻ <span>Actualiser</span></button></div></header>
       {notice&&<div className="operations-toast success">{notice}</div>} {error&&<div className="operations-toast danger">{error}</div>}
-      {tab=== "aperçu"&&<Overview role={role} elections={elections} students={students} committees={committees} dashboard={dashboard}/>}
+      {tab=== "aperçu"&&(loading?<div className="operations-loading" role="status"><span>AV</span><strong>Lecture de votre espace…</strong><small>Les actions affichées seront adaptées à votre rôle et à votre périmètre.</small></div>:error&&!elections.length&&!committees.length&&!students.length&&!staff.length&&!audit.length?<div className="operations-loading is-error" role="alert"><strong>Les données de votre espace sont indisponibles.</strong><small>Vérifiez la connexion au serveur, puis réessayez.</small><button className="operations-primary" type="button" onClick={()=>void load()}>Réessayer</button></div>:<Overview role={role} elections={elections} students={students} staff={staff} committees={committees} auditEntries={audit.length} dashboard={dashboard} name={session?.prenom||session?.nom||"collègue"} permission={session?.permission??null} onNavigate={setTab}/>)}
       {tab=== "mandat"&&role==="comite"&&<CommitteeMandate committee={ownCommittee} permission={session?.permission??null} onCreateElection={()=>setTab("elections")}/>}
       {tab=== "elections"&&<Elections role={role} elections={elections} committees={committees} reload={load} notify={notify} committeeId={session?.committee_id??null} committeeName={ownCommittee?.nom??""} permission={session?.permission??null}/>}
       {tab=== "etudiants"&&role=== "admin"&&<Students students={students} reload={load} notify={notify}/>} 
       {tab=== "comites"&&role=== "admin"&&<Committees committees={committees} reload={load} notify={notify} role={role}/>}
       {tab=== "personnel"&&role=== "admin"&&<Personnel staff={staff} committees={committees} reload={load} notify={notify}/>} 
       {tab=== "audit"&&(role=== "admin"||role=== "auditeur")&&<AuditView entries={audit} reload={load}/>} 
+      {tab=== "compte"&&<AccountSettings student={false} onSaved={profile=>updateIdentity(profile.nom,profile.prenom)}/>}
       {tab=== "candidatures"&&role=== "comite"&&<CommitteeCandidatures elections={elections} permission={session?.permission??null} notify={notify}/>}
     </main>
   </div>
 }
 
-function Overview({role,elections,students,committees,dashboard}:{role:string;elections:Election[];students:Student[];committees:Committee[];dashboard:any}){
+function Overview({role,elections,students,staff,committees,auditEntries,dashboard,name,permission,onNavigate}:{role:string;elections:Election[];students:Student[];staff:Staff[];committees:Committee[];auditEntries:number;dashboard:DashboardData|null;name:string;permission:string|null;onNavigate:(tab:string)=>void}){
   const status=dashboard?.elections_par_statut??{};
-  const counts=role=== "comite"
-    ? [["Scrutins attribués",elections.length,"dossiers"],["En préparation",elections.filter(e=>e.statut=== "brouillon").length,"brouillons"],["Scrutins en cours",elections.filter(e=>e.statut=== "ouverte").length,"actifs"],["Résultats publiés",elections.filter(e=>e.statut=== "publiee").length,"officiels"]]
-    : [["Étudiants actifs",dashboard?.etudiants_actifs??students.filter(s=>s.actif).length,"personnes"],["Comités actifs",dashboard?.comites_actifs??committees.filter(c=>c.actif).length,"organes"],["Scrutins en cours",status.ouverte??elections.filter(e=>e.statut=== "ouverte").length,"actifs"],["Résultats publiés",status.publiee??elections.filter(e=>e.statut=== "publiee").length,"officiels"]];
+  const drafts=elections.filter(e=>e.statut==="brouillon");
+  const open=elections.filter(e=>e.statut==="ouverte");
+  const published=elections.filter(e=>e.statut==="publiee");
+  const counts=role==="comite"
+    ? [["Mes scrutins",elections.length,"dans mon périmètre"],["À préparer",drafts.length,"brouillon(s) à compléter"],["En direct",open.length,"vote(s) ouvert(s)"],["Publiés",published.length,"résultat(s) officiel(s)"]]
+    : role==="auditeur"
+      ? [["Scrutins observés",elections.length,"dans votre périmètre"],["En direct",open.length,"scrutin(s) ouverts"],["À contrôler",elections.filter(e=>e.statut==="close"||e.statut==="depouillee").length,"dossier(s) clôturé(s)"],["Traces disponibles",auditEntries,"événement(s) consultable(s)"]]
+    : [["Étudiants actifs",dashboard?.etudiants_actifs??students.filter(s=>s.actif).length,"comptes électeurs"],["Commissions",dashboard?.comites_actifs??committees.filter(c=>c.actif).length,"organes actifs"],["Votes en cours",status.ouverte??open.length,"scrutin(s) actif(s)"],["Résultats publiés",status.publiee??published.length,"résultat(s) officiel(s)"]];
+
+  let action={title:"Préparer le prochain scrutin",copy:"Créez un dossier, définissez le calendrier et choisissez les règles du vote.",button:"Ouvrir les scrutins",tab:"elections",tag:"Prochaine étape"};
+  if(role==="admin"&&committees.length===0) action={title:"Créer les commissions électorales",copy:"Commencez par COMIAI et COMEL, puis attribuez à chacune ses comptes de personnel.",button:"Gérer les commissions",tab:"comites",tag:"À configurer"};
+  else if(role==="admin"&&staff.length===0) action={title:"Attribuer les rôles au personnel",copy:"Les responsables de commission pourront préparer leurs propres scrutins et candidatures.",button:"Créer des comptes",tab:"personnel",tag:"À configurer"};
+  else if(role==="admin"&&students.length===0) action={title:"Importer les électeurs",copy:"Chargez la liste officielle des étudiants afin de préparer l’éligibilité au scrutin.",button:"Gérer les étudiants",tab:"etudiants",tag:"À configurer"};
+  else if(role==="admin"&&drafts.length>0) action={title:"Vérifier les scrutins en préparation",copy:"Contrôlez les candidatures, les dates et le mode de vote avant l’ouverture.",button:"Revoir les scrutins",tab:"elections",tag:"À vérifier"};
+  else if(role==="comite"&&drafts.length>0&&["responsable","gestionnaire_candidatures"].includes(permission??"")) action={title:"Compléter les candidatures",copy:"Classez les listes et les candidats, ajoutez leurs présentations puis vérifiez le dossier avant l’ouverture.",button:"Gérer les candidatures",tab:"candidatures",tag:"Votre prochaine action"};
+  else if(role==="comite"&&open.length>0&&["responsable","superviseur","secretaire"].includes(permission??"")) action={title:"Suivre le scrutin en cours",copy:"Vérifiez le calendrier et, en présentiel, confirmez les électeurs après contrôle.",button:"Ouvrir le suivi",tab:"elections",tag:"Scrutin en cours"};
+  else if(role==="comite"&&permission==="gestionnaire_candidatures") action={title:"Aucune candidature à compléter",copy:"Les candidatures sont modifiables pendant la préparation. Contactez le responsable si aucun brouillon ne vous est attribué.",button:"Voir les scrutins",tab:"elections",tag:"Espace candidatures"};
+  else if(role==="auditeur") action={title:"Vérifier la traçabilité",copy:"Consultez les événements enregistrés et vérifiez la continuité de la chaîne d’audit.",button:"Ouvrir le journal",tab:"audit",tag:"Contrôle indépendant"};
+
+  const roleCopy=role==="admin"
+    ? "Pilotez les commissions, les comptes et la préparation des scrutins de l’établissement."
+    : role==="comite"
+      ? "Voici les prochaines étapes et les scrutins de votre commission — sans accès aux autres périmètres."
+      : "Consultez les traces et vérifiez l’intégrité des opérations autorisées.";
+
   return <div className="operations-overview">
-    <section className="metrics">{counts.map(([label,value,suffix],i)=><article key={String(label)}><span>0{i+1}</span><strong>{value}</strong><div><b>{label}</b><small>{suffix}</small></div></article>)}</section>
-    <section className="operations-card"><div className="operations-card-head"><div><span>Activité électorale</span><h2>Cycle des scrutins</h2></div></div><div className="election-list-head"><span>Scrutin</span><span>Mode</span><span>État</span><span>Clôture</span></div>{elections.slice(0,8).map(e=><div className="election-list-row" key={e.id}><strong>{e.nom}</strong><span className="mode">{e.mode_vote=== "presentiel"?"Présentiel":"À distance"}</span><Status value={e.statut}/><time>{formatDate(e.fermeture)}</time></div>)}{!elections.length&&<Empty text="Aucun scrutin n’est attribué à votre espace."/>}</section>
+    <section className="operations-welcome">
+      <div className="operations-welcome-copy">
+        <span className="operations-eyebrow"><i/> VOTRE ESPACE DE TRAVAIL</span>
+        <h2>Bonjour, {name}.</h2>
+        <p>{roleCopy}</p>
+        <span className="operations-welcome-date">{new Intl.DateTimeFormat("fr-FR",{weekday:"long",day:"numeric",month:"long",timeZone:"Africa/Douala"}).format(new Date())} · Yaoundé</span>
+      </div>
+      <div className="operations-welcome-motif" aria-hidden="true"><span>AV</span><i>✳</i><small>IAI<br/>CAMEROUN</small></div>
+    </section>
+
+    <section className="operations-next-step">
+      <div className="operations-next-index"><span>01</span><i>↗</i></div>
+      <div className="operations-next-copy"><span className="operations-eyebrow">{action.tag}</span><h3>{action.title}</h3><p>{action.copy}</p></div>
+      <button type="button" className="operations-primary" onClick={()=>onNavigate(action.tab)}>{action.button}<span aria-hidden="true">→</span></button>
+    </section>
+
+    <section className="operations-metrics" aria-label="Résumé de l’activité">
+      {counts.map(([label,value,suffix],i)=><article key={String(label)} className={`operations-metric metric-accent-${i+1}`} style={{animationDelay:`${i*70}ms`}}><span className="operations-metric-index">0{i+1}</span><strong>{value}</strong><div><b>{label}</b><small>{suffix}</small></div><i aria-hidden="true">{["◌","✳","↗","✓"][i]}</i></article>)}
+    </section>
+
+    <section className="operations-card operations-cycle">
+      <div className="operations-card-head"><div><span>De la préparation à la publication</span><h2>Le cycle électoral</h2></div><button className="operations-text-action" type="button" onClick={()=>onNavigate("elections")}>Tous les scrutins <span aria-hidden="true">→</span></button></div>
+      <div className="operations-cycle-steps">
+        {[["01","Préparer",drafts.length,"configuration & candidatures","brouillon"],["02","Voter",open.length,"scrutin(s) en cours","ouverte"],["03","Dépouiller",elections.filter(e=>e.statut==="close"||e.statut==="depouillee").length,"à traiter après clôture","depouillee"],["04","Publier",published.length,"résultat(s) officiel(s)","publiee"]].map(([number,label,value,caption,statusKey])=><button type="button" className={`operations-cycle-step state-${statusKey}`} key={String(number)} onClick={()=>onNavigate("elections")}><span className="operations-cycle-number">{number}</span><strong>{value}</strong><b>{label}</b><small>{caption}</small></button>)}
+      </div>
+    </section>
+
+    <section className="operations-card">
+      <div className="operations-card-head"><div><span>Derniers dossiers</span><h2>Activité des scrutins</h2></div></div>
+      {elections.length>0?<><div className="election-list-head"><span>Scrutin</span><span>Mode</span><span>État</span><span>Clôture</span><span/></div>{elections.slice(0,6).map(e=><div className="election-list-row" key={e.id}><strong>{e.nom}</strong><span className="mode">{e.mode_vote==="presentiel"?"Présentiel":"À distance"}</span><Status value={e.statut}/><time>{formatDate(e.fermeture)}</time><button type="button" onClick={()=>onNavigate("elections")} aria-label={`Ouvrir le suivi de ${e.nom}`}>↗</button></div>)}</>:<Empty text="Aucun scrutin n’est attribué à votre espace. Utilisez l’action recommandée pour commencer."/>}
+    </section>
   </div>
 }
 
@@ -159,7 +213,7 @@ function ElectionDossier({election,role,permission,close,reload,notify}:{electio
   const [tab,setTab]=useState<"choix"|"participation"|"resultats"|"presence">("choix"); const [candidates,setCandidates]=useState<Candidate[]>([]); const [participation,setParticipation]=useState<Participation|null>(null); const [result,setResult]=useState<Result|null>(null); const [pcode,setPcode]=useState(""); const [pmat,setPmat]=useState("");
   const confirmPresence=async()=>{const code=pcode.trim().toUpperCase();const mat=pmat.trim();if(!code&&!mat){notify("Saisissez un code ou un matricule");return}try{const r=await api<{message:string}>("/presence/confirm",{method:"POST",body:code?{code}:{election_id:election.id,matricule:mat}});notify(r.message);setPcode("");setPmat("")}catch(e){notify(e instanceof Error?e.message:"Présence impossible")}};
   const closed=["close","depouillee","publiee"].includes(election.statut); const depouilled=["depouillee","publiee"].includes(election.statut);
-  const loadCandidates=async()=>{try{setCandidates(await api<Candidate[]>(`/elections/${election.id}/candidates`))}catch(e){notify(e instanceof Error?e.message:"Impossible de charger les candidatures")}};
+  const loadCandidates=async()=>{try{const items=await api<Candidate[]>(`/elections/${election.id}/candidates`);setCandidates(items.sort((left,right)=>(left.numero??Number.MAX_SAFE_INTEGER)-(right.numero??Number.MAX_SAFE_INTEGER)||left.libelle.localeCompare(right.libelle,"fr")))}catch(e){notify(e instanceof Error?e.message:"Impossible de charger les candidatures")}};
   useEffect(()=>{void loadCandidates()},[election.id]);
   const loadParticipation=async()=>{setTab("participation");try{setParticipation(await api<Participation>(`/results/${election.id}/participation`))}catch(e){notify(e instanceof Error?e.message:"Information indisponible avant clôture")}};
   const loadResult=async()=>{setTab("resultats");try{setResult(await api<Result>(`/results/${election.id}/report`))}catch(e){notify(e instanceof Error?e.message:"Dépouille non encore disponible")}};
@@ -181,22 +235,167 @@ function ElectionDossier({election,role,permission,close,reload,notify}:{electio
 
 function ParticipationView({value}:{value:Participation}){return <div className="participation-view"><div className="participation-head"><article><span>Éligibles</span><strong>{value.eligibles}</strong></article><article><span>Ont voté</span><strong>{value.votants}</strong></article><article><span>N’ont pas voté</span><strong>{value.restants}</strong></article><article><span>Taux</span><strong>{value.taux}%</strong></article></div><section><h3>Participation par classe</h3>{value.par_classe.map(v=><div className="class-participation" key={v.classe||"Sans classe"}><div><strong>{v.classe||"Sans classe"}</strong><span>{v.ont_vote} sur {v.eligibles} votants</span></div><div className="progress"><i style={{width:`${v.eligibles?v.ont_vote/v.eligibles*100:0}%`}}/></div></div>)}</section></div>}
 
-function ResultView({value}:{value:Result}){const max=Math.max(...value.resultats.map(r=>r.voix),1);return <div className="result-view"><div className="result-summary"><article><span>Suffrages exprimés</span><strong>{value.exprimes}</strong></article><article><span>Bulletins blancs</span><strong>{value.blancs}</strong></article><article><span>Votants</span><strong>{value.votants}</strong></article><article className={value.integrite_ok?"valid":"invalid"}><span>Intégrité</span><strong>{value.integrite_ok?"Conforme":"Anomalie"}</strong></article></div><section><h3>Résultats du dépouillement</h3>{value.resultats.map(r=><div className="result-row" key={r.candidate_id}><div><strong>{r.libelle}</strong><span>{r.voix} voix · {r.pourcentage}%</span></div><div className="progress"><i style={{width:`${r.voix/max*100}%`}}/></div></div>)}</section>{value.egalite_en_tete&&<div className="operations-alert">Égalité en tête : une procédure de départage doit être appliquée conformément aux règles électorales.</div>}{value.anomalies.length>0&&<div className="operations-alert danger">Anomalies détectées : {value.anomalies.join(" · ")}</div>}</div>}
+function ResultView({value}:{value:Result}){
+  const max=Math.max(0,...value.resultats.map(result=>result.voix));
+  const leaders=value.resultats.filter(result=>max>0&&result.voix===max);
+  const published=value.statut==="publiee";
+  return <div className="result-view">
+    <div className={`operations-winner${value.egalite_en_tete?" is-tied":""}`}>
+      <span className="operations-eyebrow">{published?"Résultat officiel":"Dépouillement · non publié"}</span>
+      <strong>{leaders.length?leaders.map(result=>result.libelle).join(" · "):"Aucun suffrage exprimé"}</strong>
+      <span>{leaders.length?`${value.egalite_en_tete?"Égalité en tête · ":""}${leaders[0].voix} voix · ${leaders[0].pourcentage}%`: "Aucun candidat déclaré en tête"}</span>
+      {!published&&<small>Ce résultat reste confidentiel jusqu’à sa publication officielle.</small>}
+    </div>
+    <div className="result-summary"><article><span>Suffrages exprimés</span><strong>{value.exprimes}</strong></article><article><span>Bulletins blancs</span><strong>{value.blancs}</strong></article><article><span>Votants</span><strong>{value.votants}</strong></article><article className={value.integrite_ok?"valid":"invalid"}><span>Intégrité</span><strong>{value.integrite_ok?"Conforme":"Anomalie"}</strong></article></div>
+    <section><h3>Classement du dépouillement</h3>{value.resultats.map((result,index)=>{const lead=max>0&&result.voix===max;return <div className={`result-row${lead?" is-leading":""}`} key={result.candidate_id}><div><strong>{String(index+1).padStart(2,"0")} · {result.libelle}</strong><span>{result.voix} voix · {result.pourcentage}%{lead?value.egalite_en_tete?" · à égalité":" · en tête":""}</span></div><div className="progress"><i style={{width:`${max?result.voix/max*100:0}%`}}/></div></div>})}{!value.resultats.length&&<Empty text="Aucun choix n’est enregistré dans ce scrutin."/>}</section>
+    {value.egalite_en_tete&&<div className="operations-alert">Égalité en tête : une procédure de départage doit être appliquée conformément aux règles électorales avant toute proclamation.</div>}
+    {value.anomalies.length>0&&<div className="operations-alert danger">Anomalies détectées : {value.anomalies.join(" · ")}</div>}
+  </div>
+}
 
-function Students({students,reload,notify}:{students:Student[];reload:()=>Promise<void>;notify:(v:string)=>void}){const [q,setQ]=useState("");const [open,setOpen]=useState(false);const filtered=students.filter(s=>`${s.matricule} ${s.nom} ${s.prenom}`.toLowerCase().includes(q.toLowerCase()));const toggle=async(s:Student)=>{try{await api(`/students/${s.id}`,{method:"PATCH",body:{actif:!s.actif}});notify(s.actif?"Compte étudiant désactivé":"Compte étudiant activé");await reload()}catch(e){notify(e instanceof Error?e.message:"Modification impossible")}};const submit=async(ev:FormEvent<HTMLFormElement>)=>{ev.preventDefault();const f=new FormData(ev.currentTarget);try{await api("/students",{method:"POST",body:{matricule:String(f.get("matricule")),nom:String(f.get("nom")),prenom:String(f.get("prenom")),classe:String(f.get("classe")||"")||null,filiere:String(f.get("filiere")||"")||null,email:String(f.get("email")||"")||null,telephone:String(f.get("telephone")||"")||null,password:String(f.get("password"))}});notify("Étudiant créé");setOpen(false);await reload()}catch(e){notify(e instanceof Error?e.message:"Création impossible")}};return <section className="operations-card"><div className="operations-card-head"><div><span>Répertoire officiel</span><h2>Étudiants inscrits</h2></div><div className="head-actions"><input className="operations-search" value={q} onChange={e=>setQ(e.target.value)} placeholder="Rechercher un étudiant"/><button className="operations-secondary" type="button" onClick={()=>downloadAuth("/students/import/modele","modele_etudiants.xlsx",notify)}>Modèle</button><label className="operations-primary file-btn">Importer<input type="file" accept=".csv,.xlsx" hidden onChange={e=>{const file=e.target.files?.[0];e.target.value="";if(file)void importStudents(file,reload,notify)}}/></label><button className="operations-primary" onClick={()=>setOpen(!open)}>+ Ajouter</button></div></div>{open&&<form className="operations-form student-form" onSubmit={submit}><label>Matricule<input name="matricule" required/></label><label>Nom<input name="nom" required/></label><label>Prénom<input name="prenom" required/></label><label>Classe<input name="classe" placeholder="Ex. L2"/></label><label>Filière<input name="filiere"/></label><label>Email<input name="email" type="email"/></label><label>Téléphone<input name="telephone"/></label><label>Mot de passe temporaire<input name="password" type="password" minLength={12} required/></label><button className="operations-primary">Créer le compte</button></form>}<div className="operations-table"><table><thead><tr><th>Matricule</th><th>Étudiant</th><th>Classe</th><th>Filière</th><th>Statut</th><th>Action</th></tr></thead><tbody>{filtered.map(s=><tr key={s.id}><td><b>{s.matricule}</b></td><td>{s.nom} {s.prenom}</td><td>{s.classe||"—"}</td><td>{s.filiere||"—"}</td><td><span className={`operation-status ${s.actif?"ouverte":"brouillon"}`}>{s.actif?"Actif":"Inactif"}</span></td><td><button className="table-action" onClick={()=>toggle(s)}>{s.actif?"Désactiver":"Activer"}</button></td></tr>)}</tbody></table>{!filtered.length&&<Empty text="Aucun étudiant ne correspond à cette recherche."/>}</div></section>}
+function Students({students,reload,notify}:{students:Student[];reload:()=>Promise<void>;notify:(v:string)=>void}){
+  const [q,setQ]=useState("");
+  const [open,setOpen]=useState(false);
+  const [editing,setEditing]=useState<Student|null>(null);
+  const [busy,setBusy]=useState(false);
+  const filtered=students.filter(student=>`${student.matricule} ${student.nom} ${student.prenom}`.toLowerCase().includes(q.toLowerCase()));
+  const toggle=async(student:Student)=>{
+    try{
+      await api(`/students/${student.id}`,{method:"PATCH",body:{actif:!student.actif}});
+      notify(student.actif?"Compte étudiant désactivé":"Compte étudiant activé");
+      await reload();
+    }catch(error){notify(error instanceof Error?error.message:"Modification impossible")}
+  };
+  const submit=async(event:FormEvent<HTMLFormElement>)=>{
+    event.preventDefault();
+    const form=new FormData(event.currentTarget);
+    const body:{
+      matricule?:string;
+      nom:string;
+      prenom:string;
+      classe:string|null;
+      filiere:string|null;
+      email:string|null;
+      telephone:string|null;
+      password?:string;
+    }={
+      nom:String(form.get("nom")).trim(),
+      prenom:String(form.get("prenom")).trim(),
+      classe:String(form.get("classe")||"").trim()||null,
+      filiere:String(form.get("filiere")||"").trim()||null,
+      email:String(form.get("email")||"").trim()||null,
+      telephone:String(form.get("telephone")||"").trim()||null,
+    };
+    if(!editing)body.matricule=String(form.get("matricule")).trim();
+    const password=String(form.get("password")||"");
+    if(password)body.password=password;
+    setBusy(true);
+    try{
+      if(editing)await api(`/students/${editing.id}`,{method:"PATCH",body});
+      else await api("/students",{method:"POST",body});
+      notify(editing?"Compte étudiant mis à jour":"Étudiant créé");
+      setOpen(false);
+      setEditing(null);
+      await reload();
+    }catch(error){notify(error instanceof Error?error.message:"Enregistrement impossible")}
+    finally{setBusy(false)}
+  };
+  return <section className="operations-card">
+    <div className="operations-card-head">
+      <div><span>Répertoire officiel</span><h2>Étudiants inscrits</h2></div>
+      <div className="head-actions">
+        <input className="operations-search" value={q} onChange={event=>setQ(event.target.value)} placeholder="Rechercher un étudiant"/>
+        <button className="operations-secondary" type="button" onClick={()=>void downloadAuth("/students/import/modele","modele_etudiants.xlsx",notify)}>Modèle</button>
+        <label className="operations-primary file-btn">Importer<input type="file" accept=".csv,.xlsx" hidden onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)void importStudents(file,reload,notify)}}/></label>
+        <button className="operations-primary" type="button" onClick={()=>{setEditing(null);setOpen(true)}}>+ Ajouter</button>
+      </div>
+    </div>
+    {open&&<form className="operations-form student-form" onSubmit={submit}>
+      <div className="account-form-heading">
+        <strong>{editing?"Modifier le compte étudiant":"Créer un compte étudiant"}</strong>
+        <button type="button" className="operations-secondary" onClick={()=>{setOpen(false);setEditing(null)}}>Annuler</button>
+      </div>
+      <label>Matricule<input name="matricule" required disabled={Boolean(editing)} defaultValue={editing?.matricule??""}/></label>
+      <label>Nom<input name="nom" minLength={2} maxLength={100} required defaultValue={editing?.nom??""}/></label>
+      <label>Prénom<input name="prenom" minLength={2} maxLength={100} required defaultValue={editing?.prenom??""}/></label>
+      <label>Classe<input name="classe" maxLength={50} placeholder="Ex. L2" defaultValue={editing?.classe??""}/></label>
+      <label>Filière<input name="filiere" maxLength={100} defaultValue={editing?.filiere??""}/></label>
+      <label>Email<input name="email" type="email" defaultValue={editing?.email??""}/></label>
+      <label>Téléphone<input name="telephone" maxLength={30} defaultValue={editing?.telephone??""}/></label>
+      <label>{editing?"Réinitialiser le mot de passe · facultatif":"Mot de passe temporaire"}
+        <input name="password" type="password" minLength={12} maxLength={128} required={!editing} autoComplete="new-password"/>
+      </label>
+      <button className="operations-primary" disabled={busy}>{busy?"Enregistrement…":editing?"Enregistrer les modifications":"Créer le compte"}</button>
+    </form>}
+    <div className="operations-table"><table><thead><tr><th>Matricule</th><th>Étudiant</th><th>Classe</th><th>Filière</th><th>Statut</th><th>Actions</th></tr></thead>
+      <tbody>{filtered.map(student=><tr key={student.id}>
+        <td><b>{student.matricule}</b></td><td>{student.nom} {student.prenom}</td><td>{student.classe||"—"}</td><td>{student.filiere||"—"}</td>
+        <td><span className={`operation-status ${student.actif?"ouverte":"brouillon"}`}>{student.actif?"Actif":"Inactif"}</span></td>
+        <td className="staff-actions"><button className="table-action" type="button" onClick={()=>{setEditing(student);setOpen(true)}}>Modifier</button><button className="table-action" type="button" onClick={()=>void toggle(student)}>{student.actif?"Désactiver":"Activer"}</button></td>
+      </tr>)}</tbody></table>{!filtered.length&&<Empty text="Aucun étudiant ne correspond à cette recherche."/>}</div>
+  </section>
+}
 
 function Committees({committees,reload,notify,role}:{committees:Committee[];reload:()=>Promise<void>;notify:(v:string)=>void;role:string}){
   const [open,setOpen]=useState(false);
   const [busy,setBusy]=useState(false);
+  const [logoBusy,setLogoBusy]=useState<string|null>(null);
+  const [logoFile,setLogoFile]=useState<File|null>(null);
+  const [logoPreview,setLogoPreview]=useState<string|null>(null);
+  const canCreate=role==="admin";
+
+  useEffect(()=>{
+    if(!logoFile){setLogoPreview(null);return}
+    const preview=URL.createObjectURL(logoFile);
+    setLogoPreview(preview);
+    return ()=>URL.revokeObjectURL(preview);
+  },[logoFile]);
+
+  const uploadLogo=async(committeeId:string,file:File)=>{
+    const body=new FormData();
+    body.append("file",file);
+    setLogoBusy(committeeId);
+    try{
+      await api<Committee>(`/committees/${committeeId}/logo`,{method:"POST",body});
+      notify("Logo du comité mis à jour");
+      await reload();
+    }catch(e){notify(e instanceof Error?e.message:"Téléversement du logo impossible")}
+    finally{setLogoBusy(null)}
+  };
+
+  const removeLogo=async(committee:Committee)=>{
+    if(!window.confirm(`Retirer le logo de ${committee.nom} ?`)) return;
+    setLogoBusy(committee.id);
+    try{
+      await api(`/committees/${committee.id}/logo`,{method:"DELETE"});
+      notify("Logo retiré");
+      await reload();
+    }catch(e){notify(e instanceof Error?e.message:"Suppression du logo impossible")}
+    finally{setLogoBusy(null)}
+  };
+
   const submit=async(ev:FormEvent<HTMLFormElement>)=>{
     ev.preventDefault();
     const form=ev.currentTarget;
     const fields=new FormData(form);
     setBusy(true);
     try{
-      await api("/committees",{method:"POST",body:{nom:String(fields.get("nom")).trim(),description:String(fields.get("description")||"").trim()||null}});
+      const committee=await api<Committee>("/committees",{method:"POST",body:{nom:String(fields.get("nom")).trim(),description:String(fields.get("description")||"").trim()||null}});
+      const file=fields.get("logo");
       form.reset();
       setOpen(false);
+      setLogoFile(null);
+      if(file instanceof File&&file.size>0){
+        const body=new FormData();
+        body.append("file",file);
+        try{
+          await api<Committee>(`/committees/${committee.id}/logo`,{method:"POST",body});
+        }catch(e){
+          notify(`Comité créé, mais le logo n’a pas été enregistré : ${e instanceof Error?e.message:"téléversement impossible"}`);
+          await reload();
+          return;
+        }
+      }
       notify("Comité créé avec succès");
       await reload();
     }catch(e){notify(e instanceof Error?e.message:"Création impossible")}
@@ -213,24 +412,152 @@ function Committees({committees,reload,notify,role}:{committees:Committee[];relo
     </div>
     <div className="committee-toolbar">
       <div><span>Répertoire électoral</span><h3>Comités disponibles</h3></div>
-      <button className="operations-primary" type="button" onClick={()=>setOpen(value=>!value)}>{open?"Fermer le formulaire":"+ Créer un comité"}</button>
+      {canCreate&&<button className="operations-primary" type="button" onClick={()=>{if(open)setLogoFile(null);setOpen(value=>!value)}}>{open?"Fermer le formulaire":"+ Créer un comité"}</button>}
     </div>
     {open&&<form className="operations-form committee-form" onSubmit={submit}>
       <label>Nom du comité<input name="nom" minLength={2} maxLength={100} required placeholder="Ex. Comité électoral central"/></label>
       <label>Description<textarea name="description" rows={3} placeholder="Mission ou périmètre du comité"/></label>
-      <div className="committee-form-actions"><button className="operations-secondary" type="button" onClick={()=>setOpen(false)}>Annuler</button><button className="operations-primary" disabled={busy}>{busy?"Création…":"Enregistrer le comité"}</button></div>
+      <label className="committee-logo-field">Identité visuelle du comité
+        <input name="logo" type="file" accept="image/png,image/jpeg,image/webp" onChange={event=>setLogoFile(event.target.files?.[0]??null)}/>
+        <small>PNG, JPG ou WEBP · 5 Mo maximum · facultatif</small>
+      </label>
+      {logoPreview&&<div className="committee-logo-preview"><img src={logoPreview} alt="Aperçu du logo sélectionné"/></div>}
+      <div className="committee-form-actions"><button className="operations-secondary" type="button" onClick={()=>{setOpen(false);setLogoFile(null)}}>Annuler</button><button className="operations-primary" disabled={busy}>{busy?"Création…":"Enregistrer le comité"}</button></div>
     </form>}
     <div className="committee-grid">{committees.map((committee,index)=><article className="committee-card" key={committee.id}>
       <div className="committee-card-top"><span className="committee-index">{String(index+1).padStart(2,"0")}</span><Status value={committee.actif?"ouverte":"brouillon"}/></div>
-      <h3>{committee.nom}</h3><p>{committee.description||"Aucune description renseignée."}</p>
+      <div className="committee-card-identity">
+        <div className="committee-card-logo">
+          {assetUrl(committee.logo_url)
+            ? <img src={assetUrl(committee.logo_url)??""} alt={`Logo ${committee.nom}`}/>
+            : <span aria-hidden="true">{committee.nom.split(/[\s-]+/).map(part=>part[0]).slice(0,2).join("").toUpperCase()}</span>}
+        </div>
+        <div><h3>{committee.nom}</h3><p>{committee.description||"Aucune description renseignée."}</p></div>
+      </div>
+      {canCreate&&<div className="committee-logo-actions">
+        <label className="committee-logo-action" htmlFor={`committee-logo-${committee.id}`}>{logoBusy===committee.id?"Enregistrement…":committee.logo_url?"Remplacer le logo":"Ajouter un logo"}
+          <input id={`committee-logo-${committee.id}`} type="file" accept="image/png,image/jpeg,image/webp" disabled={logoBusy===committee.id} onChange={event=>{const file=event.target.files?.[0];if(file)void uploadLogo(committee.id,file);event.target.value=""}}/>
+        </label>
+        {committee.logo_url&&<button className="committee-logo-action is-remove" type="button" disabled={logoBusy===committee.id} onClick={()=>void removeLogo(committee)}>Retirer</button>}
+      </div>}
     </article>)}</div>
     {!committees.length&&<Empty text="Aucun comité enregistré. Créez le premier comité pour organiser les prochains scrutins."/>}
   </section>
 }
 
-function Personnel({staff,committees,reload,notify}:{staff:Staff[];committees:Committee[];reload:()=>Promise<void>;notify:(v:string)=>void}){const [open,setOpen]=useState(false);const submit=async(ev:FormEvent<HTMLFormElement>)=>{ev.preventDefault();const f=new FormData(ev.currentTarget);const role=String(f.get("role"));const body:any={email:String(f.get("email")),nom:String(f.get("nom")),password:String(f.get("password")),role};if(role=== "comite"){body.committee_id=String(f.get("committee_id"));body.permission=String(f.get("permission"))}try{await api("/admin/users",{method:"POST",body});notify("Compte personnel créé");setOpen(false);await reload()}catch(e){notify(e instanceof Error?e.message:"Création impossible")}};const toggle=async(s:Staff)=>{try{await api(`/admin/users/${s.id}`,{method:"PATCH",body:{actif:!s.actif}});notify(s.actif?"Compte désactivé":"Compte activé");await reload()}catch(e){notify(e instanceof Error?e.message:"Modification impossible")}};return <section className="operations-card"><div className="operations-card-head"><div><span>Accès et responsabilités</span><h2>Personnel</h2></div><button className="operations-primary" onClick={()=>setOpen(!open)}>+ Nouveau compte</button></div>{open&&<form className="operations-form staff-form" onSubmit={submit}><label>Email<input name="email" type="email" required/></label><label>Nom<input name="nom" required/></label><label>Mot de passe<input name="password" type="password" minLength={10} required/></label><label>Rôle<select name="role"><option value="admin">Administrateur</option><option value="comite">Membre de comité</option><option value="auditeur">Auditeur</option></select></label><label>Comité<select name="committee_id"><option value="">Sélectionner</option>{committees.map(c=><option value={c.id} key={c.id}>{c.nom}</option>)}</select></label><label>Permission<select name="permission"><option value="responsable">Responsable</option><option value="secretaire">Secrétaire</option><option value="gestionnaire_candidatures">Gestionnaire des candidatures</option><option value="superviseur">Superviseur</option><option value="observateur">Observateur</option></select></label><button className="operations-primary">Créer le compte</button></form>}<div className="operations-table"><table><thead><tr><th>Nom</th><th>Email</th><th>Rôle</th><th>Commission</th><th>Responsabilité</th><th>Statut</th><th>Action</th></tr></thead><tbody>{staff.map(s=><tr key={s.id}><td><b>{s.nom}</b></td><td>{s.email}</td><td>{s.role}</td><td>{committees.find(c=>c.id===s.committee_id)?.nom??"—"}</td><td>{s.permission?.replaceAll("_"," ")||"—"}</td><td><span className={`operation-status ${s.actif?"ouverte":"brouillon"}`}>{s.actif?"Actif":"Inactif"}</span></td><td><button className="table-action" onClick={()=>toggle(s)}>{s.actif?"Désactiver":"Activer"}</button></td></tr>)}</tbody></table></div></section>}
+function Personnel({staff,committees,reload,notify}:{staff:Staff[];committees:Committee[];reload:()=>Promise<void>;notify:(v:string)=>void}){
+  const [open,setOpen]=useState(false);
+  const [editing,setEditing]=useState<Staff|null>(null);
+  const [formRole,setFormRole]=useState("admin");
+  const [busy,setBusy]=useState(false);
 
-function CommitteeCandidatures({elections,permission,notify}:{elections:Election[];permission:string|null;notify:(v:string)=>void}){const [selected,setSelected]=useState<Election|null>(null);return <section className="operations-card"><div className="operations-card-head"><div><span>Préparation des bulletins</span><h2>Listes et candidatures</h2></div></div>{permission!=="responsable"&&permission!=="gestionnaire_candidatures"&&<div className="mandate-note">La modification des choix est réservée au responsable ou au gestionnaire des candidatures de votre commission.</div>}<div className="candidature-list">{elections.filter(e=>e.statut=== "brouillon").map(e=><button key={e.id} onClick={()=>setSelected(e)}><div><span>{e.type==="liste"?"Élection sur listes":e.type==="individuel"?"Candidats individuels":"Référendum"}</span><strong>{e.nom}</strong></div><b>Gérer les candidatures</b></button>)}</div>{!elections.filter(e=>e.statut=== "brouillon").length&&<Empty text="Aucun scrutin en préparation. Les candidatures sont modifiables uniquement avant l’ouverture du vote."/>}{selected&&<ElectionDossier election={selected} role="comite" permission={permission} close={()=>setSelected(null)} reload={async()=>{}} notify={notify}/>}</section>}
+  const beginCreate=()=>{setEditing(null);setFormRole("admin");setOpen(true)};
+  const beginEdit=(member:Staff)=>{setEditing(member);setFormRole(member.role);setOpen(true)};
+
+  const submit=async(event:FormEvent<HTMLFormElement>)=>{
+    event.preventDefault();
+    const form=new FormData(event.currentTarget);
+    const role=String(form.get("role"));
+    const body:{
+      email:string;
+      nom:string;
+      role:string;
+      password?:string;
+      committee_id?:string|null;
+      permission?:string|null;
+    }={
+      email:String(form.get("email")).trim(),
+      nom:String(form.get("nom")).trim(),
+      role,
+    };
+    const password=String(form.get("password")??"");
+    if(password)body.password=password;
+    if(role==="comite"){
+      body.committee_id=String(form.get("committee_id")??"");
+      body.permission=String(form.get("permission")??"");
+    }else if(editing){
+      body.committee_id=null;
+      body.permission=null;
+    }
+
+    setBusy(true);
+    try{
+      await api(editing?`/admin/users/${editing.id}`:"/admin/users",{
+        method:editing?"PATCH":"POST",
+        body,
+      });
+      notify(editing?"Compte mis à jour":"Compte personnel créé");
+      setOpen(false);
+      setEditing(null);
+      await reload();
+    }catch(error){notify(error instanceof Error?error.message:"Enregistrement impossible")}
+    finally{setBusy(false)}
+  };
+
+  const toggle=async(member:Staff)=>{
+    try{
+      await api(`/admin/users/${member.id}`,{method:"PATCH",body:{actif:!member.actif}});
+      notify(member.actif?"Compte désactivé":"Compte activé");
+      await reload();
+    }catch(error){notify(error instanceof Error?error.message:"Modification impossible")}
+  };
+
+  return <section className="operations-card">
+    <div className="operations-card-head">
+      <div><span>Accès et responsabilités</span><h2>Personnel</h2></div>
+      <button className="operations-primary" type="button" onClick={beginCreate}>+ Nouveau compte</button>
+    </div>
+    {open&&<form className="operations-form staff-form" onSubmit={submit}>
+      <div className="account-form-heading">
+        <strong>{editing?"Modifier le compte":"Créer un compte personnel"}</strong>
+        <button type="button" className="operations-secondary" onClick={()=>{setOpen(false);setEditing(null)}}>Annuler</button>
+      </div>
+      <label>Email<input name="email" type="email" required defaultValue={editing?.email??""}/></label>
+      <label>Nom complet<input name="nom" minLength={2} maxLength={150} required defaultValue={editing?.nom??""}/></label>
+      <label>{editing?"Nouveau mot de passe · facultatif":"Mot de passe initial"}
+        <input name="password" type="password" minLength={10} maxLength={128} required={!editing} autoComplete="new-password"/>
+      </label>
+      <label>Rôle<select name="role" value={formRole} onChange={event=>setFormRole(event.target.value)}>
+        <option value="admin">Administrateur</option><option value="comite">Membre de comité</option><option value="auditeur">Auditeur</option>
+      </select></label>
+      {formRole==="comite"&&<>
+        <label>Commission<select name="committee_id" required defaultValue={editing?.committee_id??""}>
+          <option value="" disabled>Sélectionner une commission</option>{committees.map(committee=><option value={committee.id} key={committee.id}>{committee.nom}</option>)}
+        </select></label>
+        <label>Responsabilité<select name="permission" required defaultValue={editing?.permission??"responsable"}>
+          <option value="responsable">Responsable</option><option value="secretaire">Secrétaire</option><option value="gestionnaire_candidatures">Gestionnaire des candidatures</option><option value="superviseur">Superviseur</option><option value="observateur">Observateur</option>
+        </select></label>
+      </>}
+      <button className="operations-primary" disabled={busy}>{busy?"Enregistrement…":editing?"Enregistrer les modifications":"Créer le compte"}</button>
+    </form>}
+    <div className="operations-table"><table><thead><tr><th>Nom</th><th>Email</th><th>Rôle</th><th>Commission</th><th>Responsabilité</th><th>Statut</th><th>Actions</th></tr></thead>
+      <tbody>{staff.map(member=><tr key={member.id}>
+        <td><b>{member.nom}</b></td><td>{member.email}</td><td>{member.role}</td>
+        <td>{committees.find(committee=>committee.id===member.committee_id)?.nom??"—"}</td>
+        <td>{member.permission?.replaceAll("_"," ")||"—"}</td>
+        <td><span className={`operation-status ${member.actif?"ouverte":"brouillon"}`}>{member.actif?"Actif":"Inactif"}</span></td>
+        <td className="staff-actions">
+          <button className="table-action" type="button" onClick={()=>beginEdit(member)}>Modifier</button>
+          <button className="table-action" type="button" onClick={()=>void toggle(member)}>{member.actif?"Désactiver":"Activer"}</button>
+        </td>
+      </tr>)}</tbody>
+    </table></div>
+  </section>
+}
+
+function CommitteeCandidatures({elections,permission,notify}:{elections:Election[];permission:string|null;notify:(v:string)=>void}){
+  const [selected,setSelected]=useState<Election|null>(null);
+  const drafts=elections.filter(election=>election.statut==="brouillon");
+  const canEdit=permission==="responsable"||permission==="gestionnaire_candidatures";
+  return <section className="operations-card">
+    <div className="operations-card-head"><div><span>Préparation des bulletins</span><h2>Listes et candidatures</h2></div><span className="candidature-count">{drafts.length} dossier{drafts.length===1?"":"s"} à compléter</span></div>
+    <p className="candidature-intro">Choisissez un scrutin en préparation pour organiser ses candidatures. Ajoutez les noms et numéros, puis complétez la présentation et le portrait officiel avant l’ouverture du vote.</p>
+    {!canEdit&&<div className="mandate-note">La modification des choix est réservée au responsable ou au gestionnaire des candidatures de votre commission. Vous pouvez consulter les scrutins dans l’onglet « Mes scrutins ».</div>}
+    <div className="candidature-list">{drafts.map(election=><button key={election.id} onClick={()=>canEdit&&setSelected(election)} disabled={!canEdit}><div><span>{election.type==="liste"?"Élection sur listes":election.type==="individuel"?"Candidats individuels":"Référendum"} · {statusLabel(election.statut)}</span><strong>{election.nom}</strong><small>{election.mode_vote==="presentiel"?"Vote présentiel":"Vote à distance"} · clôture {formatDate(election.fermeture)}</small></div><b>{canEdit?"Organiser les candidatures →":"Consultation uniquement"}</b></button>)}</div>
+    {!drafts.length&&<Empty text="Aucun scrutin en préparation. Les candidatures sont modifiables uniquement avant l’ouverture du vote. Demandez au responsable de votre commission de préparer un dossier."/>}
+    {selected&&<ElectionDossier election={selected} role="comite" permission={permission} close={()=>setSelected(null)} reload={async()=>{}} notify={notify}/>}
+  </section>
+}
 
 function AuditView({entries,reload}:{entries:Audit[];reload:()=>Promise<void>}){const [verification,setVerification]=useState<string>("");const verify=async()=>{try{const r=await api<{valid:boolean;entries:string[]}>("/audit/verify");setVerification(r.valid?"Chaîne d’audit vérifiée":"Anomalie détectée dans la chaîne") }catch(e){setVerification(e instanceof Error?e.message:"Vérification impossible")}};return <section className="operations-card"><div className="operations-card-head"><div><span>Traçabilité cryptographique</span><h2>Journal d’audit</h2></div><button className="operations-secondary" onClick={verify}>Vérifier la chaîne</button></div>{verification&&<div className="audit-verification">{verification}</div>}<div className="audit-timeline">{entries.map(a=><article key={a.id}><div><strong>{a.action}</strong><time>{formatDate(a.date)}</time></div><dl>{Object.entries(a.details??{}).map(([k,v])=><div key={k}><dt>{k.replaceAll("_"," ")}</dt><dd>{String(v)}</dd></div>)}</dl><code>{a.hash.slice(0,24)}…</code></article>)}</div>{!entries.length&&<Empty text="Aucune trace enregistrée."/>}</section>}
 
