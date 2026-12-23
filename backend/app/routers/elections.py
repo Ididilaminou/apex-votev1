@@ -7,7 +7,13 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.access import Actor, ensure_election_closer, ensure_election_scope, staff_roles
+from app.access import (
+    Actor,
+    ensure_election_closer,
+    ensure_election_creator,
+    ensure_election_scope,
+    staff_roles,
+)
 from app.core.database import get_db
 from app.models.candidate import Candidate
 from app.models.committee import Committee
@@ -54,8 +60,16 @@ async def _check_committee(db: AsyncSession, committee_id: UUID) -> None:
 
 @router.post("", response_model=ElectionResponse, status_code=status.HTTP_201_CREATED)
 async def create_election(
-    data: ElectionCreate, actor: Actor = Depends(admin_only), db: AsyncSession = Depends(get_db)
+    data: ElectionCreate,
+    actor: Actor = Depends(staff_roles("admin", "comite")),
+    db: AsyncSession = Depends(get_db),
 ):
+    ensure_election_creator(actor)
+    if actor.role == "comite" and data.committee_id != actor.committee_id:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Vous ne pouvez créer un scrutin que pour votre propre comité",
+        )
     await _check_committee(db, data.committee_id)
     election = Election(**data.model_dump())
     db.add(election)
@@ -107,16 +121,31 @@ async def get_election(
 async def update_election(
     election_id: UUID,
     data: ElectionUpdate,
-    actor: Actor = Depends(admin_only),
+    actor: Actor = Depends(staff_roles("admin", "comite")),
     db: AsyncSession = Depends(get_db),
 ):
     election = await _get_or_404(db, election_id)
+    ensure_election_scope(actor, election)
+    ensure_election_creator(actor)
     if election.statut != "brouillon":
         raise HTTPException(
             status.HTTP_409_CONFLICT, "Une élection ne peut être modifiée qu'à l'état brouillon"
         )
     changes = data.model_dump(exclude_unset=True)
-    if changes.get("committee_id"):
+    if (
+        actor.role == "comite"
+        and changes.get("committee_id", election.committee_id) != actor.committee_id
+    ):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "Vous ne pouvez pas transférer un scrutin hors de votre comité",
+        )
+    if "committee_id" in changes:
+        if changes["committee_id"] is None:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "Un scrutin doit rester rattaché à un comité",
+            )
         await _check_committee(db, changes["committee_id"])
     for field, value in changes.items():
         setattr(election, field, value)
@@ -134,9 +163,13 @@ async def update_election(
 
 @router.post("/{election_id}/open", response_model=ElectionResponse)
 async def open_election(
-    election_id: UUID, actor: Actor = Depends(admin_only), db: AsyncSession = Depends(get_db)
+    election_id: UUID,
+    actor: Actor = Depends(staff_roles("admin", "comite")),
+    db: AsyncSession = Depends(get_db),
 ):
     election = await _get_or_404(db, election_id)
+    ensure_election_scope(actor, election)
+    ensure_election_creator(actor)
     if election.statut != "brouillon":
         raise HTTPException(status.HTTP_409_CONFLICT, "Seul un brouillon peut être ouvert")
     if election.fermeture <= datetime.now(timezone.utc):

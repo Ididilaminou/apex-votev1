@@ -64,6 +64,14 @@ def ensure_candidate_writer(actor: Actor) -> None:
     raise HTTPException(status.HTTP_403_FORBIDDEN, "Votre permission ne permet pas de modifier les candidats")
 
 
+def ensure_election_creator(actor: Actor) -> None:
+    if actor.role == "admin":
+        return
+    if actor.role == "comite" and actor.permission == "responsable":
+        return
+    raise HTTPException(status.HTTP_403_FORBIDDEN, "Seul le responsable du comité peut créer un scrutin")
+
+
 def ensure_presence_agent(actor: Actor) -> None:
     if actor.role == "admin":
         return

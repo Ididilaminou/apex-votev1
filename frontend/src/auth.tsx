@@ -1,9 +1,16 @@
 import {
     createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode,
   } from "react";
-  import { api, loadSession, saveSession, setUnauthorizedHandler, type Session } from "./api";
+  import { ApiError, api, loadSession, saveSession, setUnauthorizedHandler, type Session } from "./api";
   
-  type TokenResponse = { access_token: string; role: string; nom: string; prenom: string | null };
+  type TokenResponse = {
+    access_token: string;
+    role: string;
+    nom: string;
+    prenom: string | null;
+    committee_id?: string | null;
+    permission?: string | null;
+  };
   
   type AuthCtx = {
     session: Session | null;
@@ -25,10 +32,37 @@ import {
     useEffect(() => {
       setUnauthorizedHandler(logout);
     }, [logout]);
+
+    useEffect(() => {
+      if (!session || session.role !== "comite" || session.committee_id !== undefined) return;
+      let active = true;
+      void api<{ committee_id: string | null; permission: string | null }>("/auth/me")
+        .then((actor) => {
+          if (!active) return;
+          const refreshed = { ...session, committee_id: actor.committee_id, permission: actor.permission };
+          saveSession(refreshed);
+          setSession(refreshed);
+        })
+        .catch((error: unknown) => {
+          if (active && !(error instanceof ApiError && error.status === 401)) {
+            console.error("Impossible de charger le rattachement de la commission.", error);
+          }
+        });
+      return () => {
+        active = false;
+      };
+    }, [session]);
   
     const value = useMemo<AuthCtx>(() => {
       const finish = (r: TokenResponse) => {
-        const s: Session = { token: r.access_token, role: r.role, nom: r.nom, prenom: r.prenom };
+        const s: Session = {
+          token: r.access_token,
+          role: r.role,
+          nom: r.nom,
+          prenom: r.prenom,
+          committee_id: r.committee_id ?? null,
+          permission: r.permission ?? null,
+        };
         saveSession(s);
         setSession(s);
       };

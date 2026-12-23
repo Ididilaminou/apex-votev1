@@ -20,6 +20,8 @@ class TokenResponse(BaseModel):
     role: str
     nom: str
     prenom: str | None = None
+    committee_id: UUID | None = None
+    permission: str | None = None
 
 
 class ActorResponse(BaseModel):
@@ -29,3 +31,5 @@ class ActorResponse(BaseModel):
     role: str
     nom: str
     prenom: str | None = None
+    committee_id: UUID | None = None
+    permission: str | None = None

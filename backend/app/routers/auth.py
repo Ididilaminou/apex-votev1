@@ -86,6 +86,8 @@ async def login_staff(
         actor_id=user.id,
         role=user.role,
         nom=user.nom,
+        committee_id=user.committee_id,
+        permission=user.permission,
     )
 
 
@@ -105,4 +107,6 @@ async def get_me(
         id=actor.id,
         role=actor.role,
         nom=actor.nom,
+        committee_id=actor.committee_id,
+        permission=actor.permission,
     )

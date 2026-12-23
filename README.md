@@ -1,416 +1,226 @@
-﻿
-# APEX DIGITAL CAMPUS
+# APEX VOTE
 
-## Plateforme numérique de gestion de la vie étudiante de l'IAI-Cameroun
+Plateforme web de préparation et de gestion de scrutins étudiants. APEX VOTE réunit l’administration, les commissions électorales, les candidats et les électeurs dans des espaces adaptés à leurs responsabilités.
 
-**Module principal : APEX VOTE**
+> **État du projet : prototype de développement.** Les parcours principaux sont implémentés et ont été vérifiés sur la base de développement. Cela ne constitue ni une certification de sécurité ni une homologation pour un scrutin officiel. N’utilisez pas les comptes ou données de démonstration pour une élection réelle.
 
-Version : 1.0.0
-Statut : En cours de développement
-Établissement cible : Institut Africain d'Informatique – Centre du Cameroun
+## Sommaire
 
----
+- [Fonctionnement et responsabilités](#fonctionnement-et-responsabilités)
+- [Confidentialité et limites](#confidentialité-et-limites)
+- [Fonctionnalités](#fonctionnalités)
+- [Architecture](#architecture)
+- [Démarrage local avec Docker](#démarrage-local-avec-docker)
+- [Démarrage sans Docker](#démarrage-sans-docker)
+- [Comptes et données de démonstration](#comptes-et-données-de-démonstration)
+- [API](#api)
+- [Vérifications](#vérifications)
+- [Principes de développement](#principes-de-développement)
 
-# 1. Présentation du projet
+## Fonctionnement et responsabilités
 
-APEX DIGITAL CAMPUS est un projet de plateforme numérique institutionnelle destiné à moderniser, centraliser et faciliter la gestion de certaines activités de la vie étudiante à l'IAI-Cameroun.
+Le parcours normal est le suivant :
 
-Son premier module, APEX VOTE, est consacré à l'organisation et à la gestion des élections étudiantes.
+1. **L’administrateur** crée les commissions, leurs comptes de personnel, les comptes étudiants et les scrutins qui ne sont pas délégués à une commission. Il supervise la plateforme et les opérations de clôture et de publication.
+2. **Chaque commission** ne consulte que son propre périmètre. Son responsable prépare et gère les scrutins de sa commission, configure les choix et les dates, puis organise le scrutin.
+3. **Le personnel de commission** agit selon sa permission : responsable, gestionnaire des candidatures, secrétaire, superviseur ou observateur.
+4. **Les candidats et listes** sont gérés dans le cadre du scrutin concerné. Le gestionnaire de candidatures dispose d’un espace adapté à cette tâche.
+5. **L’étudiant** consulte les scrutins ouverts auxquels il est éligible, vote une seule fois par scrutin et ne consulte les résultats qu’après leur publication.
 
-L'objectif est de proposer une solution fiable, sécurisée, accessible et évolutive permettant de gérer différents types de scrutins, tout en garantissant la transparence des opérations et la protection des données des étudiants.
+| Profil | Responsabilités principales |
+| --- | --- |
+| Administrateur | Gérer les comptes et les commissions, superviser les scrutins, dépouiller et publier les résultats selon le processus de l’établissement. |
+| Responsable de commission | Préparer et gérer les scrutins de sa commission, configurer leurs choix et leur calendrier. |
+| Gestionnaire des candidatures | Enregistrer et gérer les candidatures ou listes dans le périmètre autorisé. |
+| Secrétaire | Participer au suivi administratif des opérations de sa commission. |
+| Superviseur | Superviser le scrutin et les opérations du bureau selon ses droits. |
+| Observateur / auditeur | Consulter les informations et traces autorisées, sans administrer le scrutin ni voter à la place d’un électeur. |
+| Étudiant | Consulter son bulletin éligible et voter pendant la période d’ouverture. |
 
-APEX DIGITAL CAMPUS a vocation à évoluer progressivement vers un véritable environnement numérique étudiant intégrant plusieurs services institutionnels.
+### COMIAI et COMEL
 
-# 2. Vision et objectifs
+- **COMIAI** est destiné aux scrutins Miss/Mister : la commission prépare l’élection et ses candidatures.
+- **COMEL** est destiné aux élections du bureau des étudiants et des délégués : la commission prépare les listes, candidats et postes concernés.
+- L’administrateur crée les commissions et leurs comptes. Les commissions ne créent pas d’autres commissions.
+- Les noms et les espaces guident ces usages. Le type d’élection reste configurable : validez le format et les règles avec l’établissement avant l’ouverture.
 
-## 2.1 Vision
+Les contrôles de permission sont appliqués côté API ; masquer un bouton dans l’interface n’est pas considéré comme une mesure de sécurité suffisante.
 
-Construire une plateforme numérique de référence pour la gestion de la vie étudiante, capable d'accompagner la transformation numérique de l'IAI-Cameroun.
+## Confidentialité et limites
 
-## 2.2 Objectifs principaux
+- Les scrutins en brouillon ou ouverts ne sont pas publiés aux étudiants comme résultats. Les rapports publics apparaissent après dépouillement et publication.
+- L’API de vote expose les scrutins ouverts et le bulletin de l’électeur, mais pas les résultats non publiés aux électeurs.
+- Le système vérifie l’éligibilité et empêche un second vote pour le même étudiant et le même scrutin.
+- Le vote à distance est accessible pendant la période d’ouverture.
+- Pour un vote présentiel, l’étudiant présente un code temporaire à un agent du bureau ; après confirmation, le droit de voter est accordé pour une durée limitée. Le code expire rapidement et ne contient pas le choix du bulletin.
+- La participation et les bulletins sont enregistrés séparément dans l’application. Les rapports applicatifs fournissent des totaux, et non une liste des choix nominatifs.
+- Des traces d’audit permettent de vérifier l’intégrité de la chaîne enregistrée.
 
-- Moderniser l'organisation des élections étudiantes.
-- Réduire les contraintes administratives et matérielles.
-- Faciliter la participation des étudiants.
-- Améliorer la transparence des processus électoraux.
-- Renforcer la sécurité des opérations de vote.
-- Centraliser la gestion des étudiants, des comités et des élections.
-- Conserver des traces d'audit des opérations administratives.
-- Préparer l'intégration de nouveaux services numériques.
+**Important :** ces propriétés applicatives ne prouvent pas à elles seules un anonymat cryptographique, une vérifiabilité indépendante ni une résistance à un administrateur ayant accès à la base ou au serveur. La chaîne d’audit ne remplace pas un audit de sécurité. Avant un scrutin officiel, faites valider les règles électorales, la configuration, les sauvegardes, la gestion des clés et l’hébergement par les responsables compétents.
 
-# 3. Modules fonctionnels
+## Fonctionnalités
 
-## 3.1 APEX VOTE
+- Authentification et espaces selon le profil.
+- Gestion administrative des étudiants, du personnel et des commissions.
+- Import d’étudiants à partir du modèle fourni par l’API.
+- Périmètre de commission appliqué aux opérations autorisées.
+- Création et configuration de scrutins, choix, listes et candidatures.
+- Affichage d’informations et de visuels de candidature.
+- Vote blanc et configuration du nombre de choix autorisés.
+- Scrutins à distance ou en présentiel avec confirmation de présence.
+- Dépouillement, rapports, procès-verbal et publication des résultats.
+- Journal d’audit et vérification de son intégrité.
+- Interface étudiant, interface de gestion et interface d’administration.
 
-Module principal consacré aux élections et consultations.
+## Architecture
 
-Types de scrutins envisagés :
-
-- Élections du bureau des étudiants.
-- Élections Miss et Mister IAI.
-- Élections des délégués de classe.
-- Élections associatives.
-- Référendums internes.
-- Consultations et sondages étudiants.
-
-Chaque élection dispose de ses propres paramètres, notamment son type, son comité responsable, sa période, ses candidats et son mode de vote.
-
-## 3.2 Évolutions futures
-
-La plateforme pourra accueillir progressivement :
-
-- APEX POLLS : consultations et sondages.
-- APEX STUDENT : espace personnel étudiant.
-- APEX SERVICES : services administratifs numériques.
-- APEX EVENTS : événements et activités étudiantes.
-- APEX COMMUNITY : vie associative et communautaire.
-
-Ces modules restent des perspectives d'évolution et ne sont pas encore considérés comme développés.
-
-# 4. Acteurs de la plateforme
-
-## 4.1 Administrateur général
-
-Il assure l'administration globale de la plateforme.
-
-Ses responsabilités comprennent :
-
-- Gestion des comptes étudiants.
-- Importation des listes officielles.
-- Gestion des utilisateurs du personnel.
-- Création et gestion des comités.
-- Création et configuration des élections.
-- Attribution des responsabilités et permissions.
-- Supervision générale de la plateforme.
-
-L'administrateur ne doit pas pouvoir consulter le choix individuel d'un électeur.
-
-## 4.2 Membres des comités
-
-Les comités sont créés selon les besoins de l'établissement.
-
-Ils peuvent notamment :
-
-- Gérer les élections qui leur sont attribuées.
-- Enregistrer les candidatures officiellement validées.
-- Gérer les informations des candidats.
-- Suivre les opérations relevant de leurs responsabilités.
-- Participer aux procédures de clôture et de validation selon leurs permissions.
-
-Un comité ne doit accéder qu'aux élections qui lui sont attribuées.
-
-## 4.3 Étudiants
-
-Les étudiants peuvent :
-
-- Se connecter à leur espace personnel.
-- Consulter les élections auxquelles ils sont éligibles.
-- Consulter les candidats, listes et programmes.
-- Participer aux scrutins autorisés.
-- Recevoir une confirmation de participation.
-- Consulter les résultats officiellement publiés.
-
-## 4.4 Auditeurs
-
-Les auditeurs disposent d'un accès de consultation aux éléments nécessaires à la vérification des opérations.
-
-Ils ne doivent pas accéder aux choix individuels des électeurs.
-
-# 5. Modes de vote
-
-Le mode de vote est configurable pour chaque élection.
-
-Deux modes sont prévus :
-
-- Présentiel : participation dans un cadre physique organisé et contrôlé.
-- À distance : participation depuis un emplacement extérieur autorisé.
-
-Exemples de configuration :
-
-| Élection               | Mode envisagé |
-| ----------------------- | -------------- |
-| Bureau des étudiants   | Présentiel    |
-| Miss et Mister IAI      | À distance    |
-| Délégués de classe   | Présentiel    |
-| Élections associatives | Configurable   |
-| Référendums           | Configurable   |
-
-Les modalités définitives devront être validées par les autorités compétentes de l'établissement.
-
-# 6. Architecture technique
-
-## 6.1 Backend
-
-Technologies utilisées :
-
-- Python
-- FastAPI
-- SQLAlchemy
-- Pydantic
-- PostgreSQL
-- Alembic
-- Argon2id
-- JWT
-
-Le backend assure la logique métier, les contrôles d'accès, la gestion des données et les opérations électorales.
-
-## 6.2 Frontend
-
-Technologies prévues :
-
-- React
-- Vite
-- TypeScript
-
-Le frontend sera chargé de fournir les interfaces adaptées aux différents profils d'utilisateurs.
-
-## 6.3 Infrastructure
-
-- Docker
-- Docker Compose
-- PostgreSQL 17
-- API REST
-- Documentation OpenAPI / Swagger
-
-# 7. Organisation du projet
-
-Structure actuelle et cible :
+- **Frontend :** React, TypeScript, Vite et React Router.
+- **Backend :** FastAPI, SQLAlchemy asynchrone, Pydantic et Alembic.
+- **Base de données :** PostgreSQL.
+- **Exécution locale :** Docker Compose pour la base et l’API ; Vite pour le frontend.
 
 ```text
-apex-vote/
-│
-├── backend/
-│   ├── app/
-│   │   ├── core/
-│   │   │   ├── config.py
-│   │   │   ├── database.py
-│   │   │   └── security.py
-│   │   │
-│   │   ├── models/
-│   │   ├── schemas/
-│   │   ├── routers/
-│   │   ├── services/
-│   │   ├── repositories/
-│   │   ├── utils/
-│   │   ├── deps.py
-│   │   └── main.py
-│   │
-│   ├── alembic/
-│   ├── tests/
-│   ├── requirements.txt
-│   ├── Dockerfile
-│   └── .env
-│
-├── frontend/
-│
-├── docker-compose.yml
-├── .gitignore
-└── README.md
+backend/
+  app/
+    routers/       Routes API par domaine
+    models/        Modèles SQLAlchemy
+    schemas/       Schémas d’entrée et de sortie
+  alembic/         Migrations de base de données
+  tests/           Emplacement des tests backend
+frontend/
+  src/
+    pages/         Pages et parcours utilisateur
+    components/    Composants partagés
 ```
 
-# 8. Modèle de données
+## Démarrage local avec Docker
 
-Les principales entités actuellement prévues sont :
+Prérequis : Git, Docker Desktop avec Docker Compose, Node.js et npm.
 
-| Table             | Responsabilité                   |
-| ----------------- | --------------------------------- |
-| students          | Informations des étudiants       |
-| committees        | Comités électoraux              |
-| users             | Comptes du personnel              |
-| elections         | Élections et paramètres         |
-| candidates        | Candidats et listes               |
-| participations    | Suivi des droits de participation |
-| ballots           | Bulletins de vote                 |
-| ballot_selections | Choix associés aux bulletins     |
-| audit_log         | Journal des opérations           |
+Dans PowerShell :
 
-Les contraintes relationnelles permettent notamment de contrôler la cohérence entre les élections, les candidats et les bulletins.
-
-La conception de l'anonymat électoral devra être renforcée par un mécanisme cryptographique indépendant et vérifié avant toute utilisation officielle.
-
-# 9. Sécurité
-
-La sécurité constitue un axe fondamental du projet.
-
-Mesures déjà intégrées ou prévues :
-
-- Hachage des mots de passe avec Argon2id.
-- Authentification par JWT.
-- Vérification des rôles.
-- Protection des routes sensibles.
-- Contraintes d'intégrité en base de données.
-- Journalisation des opérations.
-- Contrôle des droits de participation.
-- Prévention des votes multiples.
-- Sauvegardes et procédures de restauration.
-- Protection contre les accès non autorisés.
-- Tests de sécurité et audits indépendants.
-
-Pour les élections officielles, la plateforme devra également intégrer une architecture garantissant la séparation entre identité de l'électeur et contenu du bulletin.
-
-La séparation de tables ne constitue pas, à elle seule, une garantie d'anonymat.
-
-Aucune garantie absolue de sécurité ou d'anonymat ne doit être annoncée avant validation technique indépendante.
-
-# 10. Installation en environnement de développement
-
-## Prérequis
-
-- Windows 11 ou environnement compatible.
-- Python 3.12.
-- Docker Desktop.
-- Docker Compose.
-- Git (recommandé).
-
-## Démarrage
-
-Cloner le projet :
-
-```bash
-git clone URL_DU_DEPOT
-cd apex-vote
+```powershell
+git clone https://github.com/Ididilaminou/apex-votev1.git
+Set-Location apex-votev1
+Copy-Item backend\.env.example backend\.env
 ```
 
-Créer et configurer le fichier :
+Ouvrez `backend\.env` et configurez `DATABASE_URL` et `SECRET_KEY`. Pour Compose, l’hôte de la base doit correspondre au nom du service PostgreSQL dans `docker-compose.yml`, et les identifiants doivent correspondre à la configuration PostgreSQL de ce fichier. Les valeurs Compose sont réservées au développement local : remplacez-les avant tout environnement partagé. Ne copiez jamais un fichier `.env` réel dans Git.
 
-```text
-backend/.env
-```
+Démarrez la base et l’API, puis appliquez les migrations :
 
-Les paramètres doivent notamment inclure :
-
-```env
-APP_NAME=APEX VOTE
-DATABASE_URL=postgresql+asyncpg://apex:VOTRE_MOT_DE_PASSE@db:5432/apex_vote
-SECRET_KEY=VOTRE_CLE_SECRETE
-```
-
-Ne jamais publier le fichier `.env`.
-
-Démarrer les services :
-
-```bash
+```powershell
 docker compose up -d --build
-```
-
-Appliquer les migrations :
-
-```bash
 docker compose exec backend alembic upgrade head
 ```
 
-Vérifier l'état des conteneurs :
+Dans un second terminal, démarrez le frontend :
 
-```bash
-docker compose ps
+```powershell
+Set-Location frontend
+npm install
+npm run dev
 ```
 
-# 11. Accès à l'API
+Adresses par défaut :
 
-Adresse locale :
+- Frontend Vite : <http://localhost:5173>
+- API : <http://localhost:8000>
+- Documentation interactive FastAPI : <http://localhost:8000/docs>
+- Contrôle de santé : <http://localhost:8000/health>
 
-```text
-http://127.0.0.1:8000
+Pour arrêter les services sans supprimer les données de la base :
+
+```powershell
+docker compose down
 ```
 
-Documentation interactive :
+N’utilisez pas `docker compose down -v` si vous souhaitez conserver les données locales.
 
-```text
-http://127.0.0.1:8000/docs
+## Démarrage sans Docker
+
+Cette option suppose qu’une instance PostgreSQL est déjà disponible et que `backend\.env` contient une URL de connexion compatible avec le pilote asynchrone utilisé par le projet.
+
+Si nécessaire, créez ce fichier depuis la racine du dépôt, puis configurez `DATABASE_URL` pour votre PostgreSQL local :
+
+```powershell
+Copy-Item backend\.env.example backend\.env
 ```
 
-Vérification de disponibilité :
-
-```text
-http://127.0.0.1:8000/health
+```powershell
+Set-Location backend
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m alembic upgrade head
+python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
-## Routes d'authentification actuellement développées
+Dans un autre terminal :
 
-| Méthode | Route               | Fonction                                  |
-| -------- | ------------------- | ----------------------------------------- |
-| POST     | /auth/login/student | Connexion étudiant                       |
-| POST     | /auth/login/staff   | Connexion personnel                       |
-| GET      | /auth/me            | Identification de l'utilisateur connecté |
+```powershell
+Set-Location frontend
+npm install
+npm run dev
+```
 
-# 12. État actuel du développement
+Si le frontend et l’API ne sont pas sur les adresses locales par défaut, vérifiez la configuration d’URL de l’API dans `frontend/src/api.ts` et les origines CORS configurées par le backend.
 
-## Fonctionnalités déjà réalisées
+## Comptes et données de démonstration
 
-- Initialisation du backend FastAPI.
-- Configuration PostgreSQL.
-- Intégration de SQLAlchemy.
-- Configuration d'Alembic.
-- Création des premiers modèles de données.
-- Migration initiale de la base de données.
-- Hachage des mots de passe avec Argon2id.
-- Génération et vérification des jetons JWT.
-- Dépendances d'authentification.
-- Contrôle des rôles.
-- Connexion des étudiants et du personnel.
-- Identification de l'utilisateur connecté.
-- Création du premier compte administrateur.
-- Vérification de l'état de l'API.
+La base de développement actuellement utilisée contient des comptes et des scrutins de démonstration. Ces données ont été ajoutées directement à cette base pour permettre les essais ; **elles ne sont pas créées par `docker compose up` et ne sont pas incluses dans le dépôt**. Une nouvelle installation doit donc créer ses propres données. Les scrutins préfixés `DEMO` ne sont pas des scrutins officiels.
 
-## Fonctionnalités en cours
+Comptes de personnel de démonstration disponibles dans la base de développement :
 
-- Gestion administrative des étudiants.
-- Création et modification des comptes.
-- Importation des listes officielles.
-- Gestion des comités.
-- Gestion des utilisateurs et permissions.
-- Gestion des élections.
-- Gestion des candidatures.
-- Système de participation et de vote.
+| Profil de test | Identifiant |
+| --- | --- |
+| Administration | `admin.demo@apex-vote.test` |
+| Responsable COMIAI | `responsable.comiai@apex-vote.test` |
+| Candidatures COMIAI | `candidatures.comiai@apex-vote.test` |
+| Responsable COMEL | `responsable.comel@apex-vote.test` |
+| Candidatures COMEL | `candidatures.comel@apex-vote.test` |
+| Supervision COMEL | `superviseur.comel@apex-vote.test` |
+| Audit | `auditeur.demo@apex-vote.test` |
 
-## Fonctionnalités restant à concevoir et valider
+Matricules étudiants de démonstration : `DEMO-L2-001`, `DEMO-L2-002`, `DEMO-L2-003` et `DEMO-L3-001`.
 
-- Architecture cryptographique d'anonymat.
-- Vérifiabilité indépendante des scrutins.
-- Gestion complète des bulletins.
-- Dépouillement et publication des résultats.
-- Interface frontend.
-- Tests automatisés.
-- Protection contre les tentatives répétées de connexion.
-- Audit de sécurité indépendant.
-- Déploiement sécurisé en production.
+Le mot de passe partagé des comptes de démonstration n’est volontairement pas publié dans ce dépôt. Demandez-le au mainteneur de l’environnement local. Changez ou supprimez ces comptes avant tout partage de la base ou déploiement.
 
-# 13. Règles importantes de développement
+## API
 
-1. Chaque fonctionnalité doit être testée avant de passer à la suivante.
-2. Les permissions doivent être contrôlées côté backend.
-3. Aucun étudiant ne doit pouvoir créer librement un compte sans validation du processus institutionnel.
-4. Un étudiant ne doit pas voter plusieurs fois pour un même droit de vote.
-5. Les comités ne doivent accéder qu'à leurs élections attribuées.
-6. Les résultats ne doivent pas être visibles avant leur publication officielle.
-7. Les choix individuels ne doivent jamais être exposés à l'administration.
-8. Les données de production doivent être sauvegardées.
-9. Les secrets ne doivent jamais être intégrés au dépôt Git.
-10. Les décisions électorales réglementaires doivent être validées par l'établissement.
+La documentation interactive générée par FastAPI sur `/docs` est la référence la plus à jour. Principales familles de routes :
 
-# 14. Feuille de route
+| Domaine | Routes principales | Usage |
+| --- | --- | --- |
+| Authentification | `/auth/login`, `/auth/me` | Connexion et identité/permissions de la session. |
+| Commissions | `/committees` | Consultation dans le périmètre autorisé et gestion administrative des commissions. |
+| Scrutins | `/elections` | Création et gestion des scrutins selon le rôle et la commission. |
+| Étudiants | `/students`, `/students/import` | Gestion des étudiants et import. |
+| Vote | `/vote/elections`, `/vote/elections/{id}/ballot` | Scrutins ouverts, bulletin, enregistrement du vote et présence. |
+| Résultats | `/results/{id}/report`, `/results/{id}/tally`, `/results/{id}/publish` | Rapports, dépouillement et publication selon les droits. |
+| Audit | `/audit`, `/audit/verify` | Consultation et vérification des traces selon les droits. |
 
-| Phase    | Objectif                                  |
-| -------- | ----------------------------------------- |
-| Phase 1  | Infrastructure et authentification        |
-| Phase 2  | Gestion administrative des étudiants     |
-| Phase 3  | Gestion des comités et permissions       |
-| Phase 4  | Création et configuration des élections |
-| Phase 5  | Gestion des candidatures                  |
-| Phase 6  | Architecture de vote sécurisé           |
-| Phase 7  | Participation et bulletins                |
-| Phase 8  | Dépouillement, audit et résultats       |
-| Phase 9  | Interface frontend complète              |
-| Phase 10 | Tests, validation et déploiement         |
+Les routes précises, paramètres, schémas et codes de réponse sont exposés dans OpenAPI à `/openapi.json` et dans `/docs`.
 
-# 15. Conclusion
+## Vérifications
 
-APEX DIGITAL CAMPUS ambitionne de devenir un outil numérique structurant pour la communauté de l'IAI-Cameroun.
+- Le frontend a été compilé avec `npm run build`.
+- Les parcours de démonstration ont été exercés sur la base locale : connexions de profils, périmètres COMIAI/COMEL, vote présentiel et distant, blocage des résultats avant publication, dépouillement et publication.
+- L’intégrité de la chaîne d’audit a été vérifiée sur les données présentes au moment des essais.
+- Ces vérifications manuelles ne remplacent pas une suite automatisée complète ni un audit de sécurité indépendant.
 
-APEX VOTE constitue la première pierre de cette vision.
+Pour reconstruire le frontend :
 
-Le développement privilégie une architecture évolutive, une sécurité rigoureuse, une expérience utilisateur accessible et une organisation institutionnelle cohérente.
+```powershell
+Set-Location frontend
+npm run build
+```
 
-L'objectif final n'est pas simplement de remplacer le vote papier par un formulaire numérique, mais de construire un véritable système électoral dont les opérations pourront être contrôlées, auditées et vérifiées.
+## Principes de développement
 
-**APEX DIGITAL CAMPUS — Construire aujourd'hui le campus numérique de demain.**
+1. Toute permission importante doit être contrôlée côté backend.
+2. Les données d’un scrutin restent dans le périmètre de la commission autorisée.
+3. Les résultats ne deviennent accessibles aux électeurs qu’après publication.
+4. Aucun secret d’environnement, mot de passe ou jeton ne doit être ajouté au dépôt.
+5. Les scrutins et comptes DEMO restent réservés au développement et aux essais.
+6. Toute utilisation officielle nécessite validation institutionnelle, sauvegardes et revue de sécurité.

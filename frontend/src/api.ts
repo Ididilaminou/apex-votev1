@@ -1,6 +1,13 @@
 const KEY = "apex_session";
 
-export type Session = { token: string; role: string; nom: string; prenom: string | null };
+export type Session = {
+  token: string;
+  role: string;
+  nom: string;
+  prenom: string | null;
+  committee_id?: string | null;
+  permission?: string | null;
+};
 
 export function loadSession(): Session | null {
   try {
