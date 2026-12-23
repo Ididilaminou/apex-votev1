@@ -17,8 +17,10 @@ from app.models.ballot_selection import BallotSelection
 from app.models.candidate import Candidate
 from app.models.election import Election
 from app.models.participation import Participation
+from app.models.presence import PresenceGrant
 from app.models.student import Student
 from app.schemas.candidate import CandidateResponse
+from app.services.presence import grant_is_live, issue_ticket, qr_png_base64
 
 router = APIRouter(prefix="/vote", tags=["Vote"])
 bearer = HTTPBearer()
@@ -142,6 +144,14 @@ async def cast_vote(
     db: AsyncSession = Depends(get_db),
 ):
     election = await _open_election_for(db, student, election_id)
+    if election.mode_vote == "presentiel":
+        grant = await db.get(PresenceGrant, (election_id, student.id), with_for_update=True)
+        if grant is None or not grant_is_live(grant):
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "Présence non confirmée. Présentez votre code à un agent du bureau de vote.",
+            )
+        grant.consumed = True
 
     ids = set(data.candidate_ids)
     if len(ids) != len(data.candidate_ids):
@@ -185,6 +195,52 @@ async def cast_vote(
         raise HTTPException(status.HTTP_409_CONFLICT, "Vous avez déjà voté")
 
     return {"message": "Votre vote a bien été enregistré"}
+
+
+class PresenceStatus(BaseModel):
+    requis: bool
+    autorise: bool
+    expire: datetime | None = None
+
+
+class PresenceTicketOut(BaseModel):
+    code: str
+    qr_png_base64: str
+    expire: datetime
+
+
+@router.get("/elections/{election_id}/presence", response_model=PresenceStatus)
+async def presence_status(
+    election_id: UUID,
+    student: Student = Depends(current_student),
+    db: AsyncSession = Depends(get_db),
+):
+    election = await _open_election_for(db, student, election_id)
+    if election.mode_vote != "presentiel":
+        return PresenceStatus(requis=False, autorise=True)
+    grant = await db.get(PresenceGrant, (election_id, student.id))
+    live = grant_is_live(grant)
+    return PresenceStatus(
+        requis=True,
+        autorise=live,
+        expire=grant.expires_at if live else None,
+    )
+
+
+@router.post("/elections/{election_id}/presence/ticket", response_model=PresenceTicketOut)
+async def presence_ticket(
+    election_id: UUID,
+    student: Student = Depends(current_student),
+    db: AsyncSession = Depends(get_db),
+):
+    election = await _open_election_for(db, student, election_id)
+    if election.mode_vote != "presentiel":
+        raise HTTPException(status.HTTP_409_CONFLICT, "Ce scrutin est à distance")
+    if await db.get(Participation, (election_id, student.id)):
+        raise HTTPException(status.HTTP_409_CONFLICT, "Vous avez déjà voté")
+    code, expire = await issue_ticket(db, election.id, student.id)
+    await db.commit()
+    return PresenceTicketOut(code=code, qr_png_base64=qr_png_base64(code), expire=expire)
 
 class PublishedElection(BaseModel):
     id: UUID

@@ -75,6 +75,23 @@ def _temp_password() -> str:
     return "".join(secrets.choice(ALPHABET) for _ in range(10))
 
 
+@router.get("/import/modele")
+async def import_template(_: Actor = Depends(staff_roles("admin"))):
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Etudiants"
+    ws.append(FIELDS)
+    ws.append(["24A0001", "MBARGA", "Amina", "BA1 A", "Informatique", "amina.mbarga@iai.cm", ""])
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return StreamingResponse(
+        buf,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="modele_etudiants.xlsx"'},
+    )
+
+
 @router.post("/import")
 async def import_students(
     file: UploadFile,

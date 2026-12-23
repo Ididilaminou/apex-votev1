@@ -15,7 +15,7 @@ from contextlib import asynccontextmanager
 
 from app.routers import results
 from app.services.election import auto_close_loop
-from app.routers import admin, audit, students_import
+from app.routers import admin, audit, presence, students_import
 
 
 @asynccontextmanager
@@ -39,6 +39,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Importes", "X-Rejetes", "Content-Disposition"],
 )
 
 app.include_router(auth_router)
@@ -52,6 +53,7 @@ app.include_router(audit.router)
 app.include_router(students_import.router)
 app.mount("/uploads", StaticFiles(directory="/app/uploads"), name="uploads")
 app.include_router(vote.router)
+app.include_router(presence.router)
 app.include_router(results.router)
 
 @app.get("/")

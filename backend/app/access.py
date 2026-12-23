@@ -14,6 +14,7 @@ from app.models.user import User
 bearer = HTTPBearer()
 CANDIDATE_WRITERS = {"responsable", "gestionnaire_candidatures"}
 ELECTION_CLOSERS = {"responsable", "secretaire", "superviseur"}
+PRESENCE_AGENTS = {"responsable", "secretaire", "superviseur"}
 
 
 @dataclass
@@ -61,6 +62,14 @@ def ensure_candidate_writer(actor: Actor) -> None:
     if actor.role == "comite" and actor.permission in CANDIDATE_WRITERS:
         return
     raise HTTPException(status.HTTP_403_FORBIDDEN, "Votre permission ne permet pas de modifier les candidats")
+
+
+def ensure_presence_agent(actor: Actor) -> None:
+    if actor.role == "admin":
+        return
+    if actor.role == "comite" and actor.permission in PRESENCE_AGENTS:
+        return
+    raise HTTPException(status.HTTP_403_FORBIDDEN, "Votre permission ne permet pas de contrôler la présence")
 
 
 def ensure_election_closer(actor: Actor) -> None:

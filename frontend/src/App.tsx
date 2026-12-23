@@ -1,4 +1,4 @@
-﻿import { Link, Navigate, Outlet, Route, Routes } from "react-router-dom";
+﻿import { Link, Navigate, NavLink, Outlet, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth";
 import Login from "./pages/Login";
 import Elections from "./pages/Elections";
@@ -13,27 +13,34 @@ function StaffLayout() {
   return <StaffDashboard />;
 }
 
+const navClass = ({ isActive }: { isActive: boolean }) =>
+  isActive ? "vt-nav-link is-active" : "vt-nav-link";
+
 function StudentLayout() {
   const { session, logout } = useAuth();
   if (!session) return <Navigate to="/login" replace />;
   if (session.role !== "etudiant") return <Navigate to="/administration" replace />;
   return (
-    <>
-      <header className="topbar">
-        <Link to="/" className="brand">APEX VOTE</Link>
-        <nav>
-          <Link to="/">Scrutins</Link>
-          <Link to="/resultats">Résultats</Link>
-        </nav>
-        <div className="user">
-          <span>{session.prenom} {session.nom}</span>
-          <button className="link" onClick={logout}>Déconnexion</button>
+    <div className="vt-app">
+      <header className="vt-header">
+        <div className="vt-header-inner">
+          <Link to="/" className="vt-brand" aria-label="Apex Vote, accueil">
+            <b>Apex</b> Vote<i aria-hidden="true" />
+          </Link>
+          <nav className="vt-nav" aria-label="Navigation principale">
+            <NavLink to="/" end className={navClass}>Scrutins</NavLink>
+            <NavLink to="/resultats" className={navClass}>Résultats</NavLink>
+          </nav>
+          <div className="vt-user">
+            <span>{session.prenom} {session.nom}</span>
+            <button className="vt-text-btn" onClick={logout} type="button">Se déconnecter</button>
+          </div>
         </div>
       </header>
-      <main className="page">
+      <main className="vt-main">
         <Outlet />
       </main>
-    </>
+    </div>
   );
 }
 
